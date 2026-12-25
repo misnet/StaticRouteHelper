@@ -42,6 +42,7 @@ if CommandLine.arguments.count > 1 {
     server.registerRoute(SharedConstant.uninstallRoute, handler: SelfUninstaller.uninstall)
     server.registerRoute(SharedConstant.commandRoute, handler: PFRouteWriter.write(request:))
     server.registerRoute(SharedConstant.batchRoute, handler: PFRouteWriter.writeBatch(request:))
+    server.registerRoute(SharedConstant.dnsRoute, handler: DNSResolverWriter.handle(request:))
 
     helperLogger.info("Registered helper uninstall and command routes")
     ///

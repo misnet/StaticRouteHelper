@@ -27,6 +27,12 @@ struct MainlandLibraryTests {
         let cache = dir.appendingPathComponent("test.txt")
         defer { try? fm.removeItem(at: dir) }
         let source = try Library.load(bundled: bundled, cache: cache)
+        for cidr in source.cidrs {
+            let ip = String(cidr.prefix(while: { $0 != "/" }))
+            precondition(source.matchingCIDR(ip) == cidr)
+        }
+        precondition(source.matchingCIDR("192.168.1.1") == nil)
+        precondition(source.matchingCIDR("not-an-address") == nil)
         let merged = try Library.aggregate([256..<512, 0..<256, 513..<519])
         precondition(merged == ["0.0.0.0/23", "0.0.2.1/32", "0.0.2.2/31", "0.0.2.4/31", "0.0.2.6/32"])
         precondition((try? Library.aggregate([1..<4, 2..<5])) == nil)

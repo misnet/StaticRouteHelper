@@ -13,6 +13,7 @@ import SwiftData
 enum SidebarItem: Hashable {
     case allRoutes
     case mainland
+    case dns
     case group(RouteGroup)
     case systemRoutes
 }
@@ -48,6 +49,7 @@ struct MainWindow14: View {
     @EnvironmentObject private var routerService: RouterService
     @Environment(\.modelContext) private var modelContext
     @StateObject private var mainland = MainlandRouting.shared
+    @StateObject private var dns = DNSRouting.shared
     @State private var selection: SidebarItem? = .allRoutes
     @State private var routeError: String?
     @State private var recoveryError: String?
@@ -72,12 +74,20 @@ struct MainWindow14: View {
         }
         .frame(minWidth: 600, minHeight: 420)
         .environmentObject(mainland)
+        .environmentObject(dns)
+        .task { dns.start(router: routerService) }
         .task { await mainland.start(router: routerService, context: modelContext) }
         .onReceive(NotificationCenter.default.publisher(for: .routeTableNeedsRecalibration)) { _ in
             mainland.refresh(networkChanged: true)
+            dns.networkChanged()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .routeDidChange)) { note in
+            // Ignore the temporary host/ARP entries created by the diagnostic itself.
+            if note.userInfo?["isStatic"] as? Bool == true { dns.networkChanged() }
         }
         .onReceive(Timer.publish(every: 3600, on: .main, in: .common).autoconnect()) { _ in
             mainland.checkForUpdates()
+            Task { await dns.verifyDailyAliases() }
         }
         .alert(
             String(localized: "route.alert.update_failed.title"),
@@ -143,6 +153,8 @@ struct MainWindow14: View {
                     .disabled(routerService.applyingMainlandRoutes)
             case .mainland:
                 MainlandRoutingView()
+            case .dns:
+                DNSRoutingView()
             case .group(let group):
                 RouteListView(group: group, routeError: $routeError)
                     .disabled(routerService.applyingMainlandRoutes)

@@ -18,6 +18,7 @@ struct SharedConstant {
     static let uninstallRoute = XPCRoute.named("uninstall")
     static let commandRoute = XPCRoute.named("command").withMessageType(RouteWriteRequest.self).withReplyType(RouteWriteReply.self).throwsType(RouterCommandError.self)
     static let batchRoute = XPCRoute.named("ipv4-batch").withMessageType(RouteBatchRequest.self).withReplyType(RouteBatchReply.self)
+    static let dnsRoute = XPCRoute.named("dns-resolver-v1").withMessageType(DNSResolverRequest.self).withReplyType(DNSResolverReply.self)
     //MARK: XPC END
     
     

@@ -18,6 +18,23 @@ struct MainlandIPLibrary: Sendable {
     let date: Date
     private let serial: String
 
+    /// The validated snapshot is sorted and disjoint. A list match is
+    /// independent of which route the kernel actually selects.
+    func matchingCIDR(_ ip: String) -> String? {
+        guard let address = RouteBatchRequest.ipv4(ip) else { return nil }
+        var low = 0, high = cidrs.count
+        while low < high {
+            let index = (low + high) / 2
+            let parts = cidrs[index].split(separator: "/")
+            guard parts.count == 2, let base = RouteBatchRequest.ipv4(String(parts[0])),
+                  let prefix = Int(parts[1]) else { return nil }
+            if address < base { high = index }
+            else if address & (UInt32.max << (32 - prefix)) == base { return cidrs[index] }
+            else { low = index + 1 }
+        }
+        return nil
+    }
+
     private enum LibraryError: LocalizedError {
         case invalid, outdated, download
 

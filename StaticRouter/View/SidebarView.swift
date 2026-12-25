@@ -15,6 +15,7 @@ struct SidebarView: View {
     @Binding var routeError: String?
     @EnvironmentObject private var routerService: RouterService
     @EnvironmentObject private var mainland: MainlandRouting
+    @EnvironmentObject private var dns: DNSRouting
     @Query(sort: \RouteGroup.sortOrder) private var groups: [RouteGroup]
     @Query private var allRoutes: [RouteRule]
     @State private var showAddGroupSheet = false
@@ -47,6 +48,10 @@ struct SidebarView: View {
                         }
                         .disabled(mainland.busy || !mainland.active || !routerService.canChangeRoutes)
                     }
+
+                Label(String(localized: "dns.title"), systemImage: "point.3.connected.trianglepath.dotted")
+                    .badge(dns.current?.domains.count ?? 0)
+                    .tag(SidebarItem.dns)
 
                 ForEach(groups) { group in
                     Label(group.name, systemImage: group.iconName ?? "folder")

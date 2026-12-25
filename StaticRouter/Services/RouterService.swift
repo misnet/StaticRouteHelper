@@ -358,6 +358,34 @@ final class RouterService: ObservableObject {
         }
     }
 
+    // DNS uses a separate, versioned protocol. An older Helper must not disable
+    // ordinary routes, and an uncertain write is never submitted a second time.
+    @MainActor
+    func sendDNS(_ request: DNSResolverRequest) async throws -> DNSResolverReply {
+        guard helperReady else { throw RouterError.helperNotAvailable }
+        let client: XPCClient
+        switch helperManager.activeMethod {
+        case .smAppService:
+            client = try await probeAppService()
+            guard client === appServiceXPCClient, helperManager.activeMethod == .smAppService else {
+                throw RouterError.helperNotAvailable
+            }
+        case .smJobBless:
+            client = jobBlessXPCClient
+        case nil:
+            throw RouterError.helperNotAvailable
+        }
+        guard helperReady, request.action != .apply || canChangeRoutes else { throw RouterError.helperNotAvailable }
+        return try await withHelperTimeout(String(localized: "dns.timeout")) { finish in
+            client.sendMessage(request, to: SharedConstant.dnsRoute) { result in
+                finish(result.mapError { error in
+                    if case .routeNotRegistered = error { return .xpcError(String(localized: "dns.upgrade")) }
+                    return .xpcError(error.localizedDescription)
+                })
+            }
+        }
+    }
+
     // MARK: - System Routes
 
     /// 刷新系统路由表（通过 PF_ROUTE socket 读取内核路由表）
@@ -709,7 +737,8 @@ final class RouterService: ObservableObject {
                         await self.handleRouteEvent(
                             destination: destination,
                             gateway: gateway,
-                            isAdd: isAdd
+                            isAdd: isAdd,
+                            isStatic: header.rtm_flags & RTF_STATIC != 0 && header.rtm_flags & RTF_WASCLONED == 0
                         )
                     }
                 }
@@ -787,7 +816,7 @@ final class RouterService: ObservableObject {
     /// - 若 destination+gateway 匹配某条 RouteRule，更新其 isActive
     /// - 否则仅刷新 systemRoutes 快照（不触发 XPC 重新激活）
     @MainActor
-    private func handleRouteEvent(destination: String, gateway: String, isAdd: Bool) {
+    private func handleRouteEvent(destination: String, gateway: String, isAdd: Bool, isStatic: Bool) {
         // 批量分流可能瞬间产生数千个通知。结束时按完整快照统一对账。
         guard !applyingMainlandRoutes else { return }
         if Date() < coalesceUntil {
@@ -809,7 +838,8 @@ final class RouterService: ObservableObject {
             userInfo: [
                 "destination": normalizedDest,
                 "gateway": gateway,
-                "isAdd": isAdd
+                "isAdd": isAdd,
+                "isStatic": isStatic
             ]
         )
     }

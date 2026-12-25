@@ -1,5 +1,5 @@
 // !$*UTF8*$!
-// Modified by misnet for the StaticRouteHelper 2.4.1 fork.
+// Modified by misnet for the StaticRouteHelper 2.4.2 fork.
 {
 	archiveVersion = 1;
 	classes = {
@@ -38,8 +38,11 @@
 		39625616296EBDC900DB6000 /* CodeInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39625615296EBDC900DB6000 /* CodeInfo.swift */; };
 		39625617296EBDC900DB6000 /* CodeInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39625615296EBDC900DB6000 /* CodeInfo.swift */; };
 		3962561B296EE01B00DB6000 /* RouterCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3962561A296EE01B00DB6000 /* RouterCommand.swift */; };
+		DA2420000000000000000101 /* DNSResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2420000000000000000100 /* DNSResolver.swift */; };
 		3962561C296EE01B00DB6000 /* RouterCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3962561A296EE01B00DB6000 /* RouterCommand.swift */; };
+		DA2420000000000000000102 /* DNSResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2420000000000000000100 /* DNSResolver.swift */; };
 		3962561D296EE01C00DB6000 /* PFRouteWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3962561E296EE01C00DB6000 /* PFRouteWriter.swift */; };
+		DA2420000000000000000200 /* DNSResolverWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2420000000000000000201 /* DNSResolverWriter.swift */; };
 		397520C82729397A00E2D96A /* AppModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 397520C72729397A00E2D96A /* AppModels.swift */; };
 		39E84C67260B32BD00776AE7 /* StaticRouteHelperApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39E84C66260B32BD00776AE7 /* StaticRouteHelperApp.swift */; };
 		39E84C6B260B32BF00776AE7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 39E84C6A260B32BF00776AE7 /* Assets.xcassets */; };
@@ -87,8 +90,15 @@
 		CA000001000000000000A001 /* MainlandIPLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A001 /* MainlandIPLibrary.swift */; };
 		CA000001000000000000A002 /* MainlandGateway.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A002 /* MainlandGateway.swift */; };
 		CA000001000000000000A003 /* MainlandRouting.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A003 /* MainlandRouting.swift */; };
+		DA2420000000000000000500 /* DNSRouting.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2420000000000000000501 /* DNSRouting.swift */; };
+		DA2420000000000000000800 /* DNSAliasChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2420000000000000000801 /* DNSAliasChecks.swift */; };
+		DA2420000000000000000700 /* DNSAliases.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2420000000000000000701 /* DNSAliases.swift */; };
+		DA2420000000000000000400 /* DNSDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2420000000000000000401 /* DNSDiagnostics.swift */; };
+		DA2420000000000000000300 /* DNSInterfaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2420000000000000000301 /* DNSInterfaces.swift */; };
 		CA000001000000000000A004 /* MainlandPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A004 /* MainlandPlan.swift */; };
 		CA000001000000000000A005 /* MainlandRoutingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A005 /* MainlandRoutingView.swift */; };
+		DA2420000000000000000600 /* DNSRoutingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2420000000000000000601 /* DNSRoutingView.swift */; };
+		DA2420000000000000000900 /* DNSAliasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2420000000000000000901 /* DNSAliasView.swift */; };
 		CA000001000000000000A006 /* MainlandIPv4.txt in Resources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A006 /* MainlandIPv4.txt */; };
 		CA000001000000000000A007 /* SystemRouteReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000000000000AA21 /* SystemRouteReader.swift */; };
 		CA000001000000000000A009 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A009 /* LICENSE */; };
@@ -177,7 +187,9 @@
 		39625613296EBB1E00DB6000 /* SelfUninstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelfUninstaller.swift; sourceTree = "<group>"; };
 		39625615296EBDC900DB6000 /* CodeInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeInfo.swift; sourceTree = "<group>"; };
 		3962561A296EE01B00DB6000 /* RouterCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouterCommand.swift; sourceTree = "<group>"; };
+		DA2420000000000000000100 /* DNSResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSResolver.swift; sourceTree = "<group>"; };
 		3962561E296EE01C00DB6000 /* PFRouteWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PFRouteWriter.swift; sourceTree = "<group>"; };
+		DA2420000000000000000201 /* DNSResolverWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSResolverWriter.swift; sourceTree = "<group>"; };
 		397520C72729397A00E2D96A /* AppModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModels.swift; sourceTree = "<group>"; };
 		39E84C63260B32BD00776AE7 /* Static Router.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Static Router.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		39E84C66260B32BD00776AE7 /* StaticRouteHelperApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StaticRouteHelperApp.swift; sourceTree = "<group>"; };
@@ -225,8 +237,15 @@
 		CA000002000000000000A001 /* MainlandIPLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainlandIPLibrary.swift; sourceTree = "<group>"; };
 		CA000002000000000000A002 /* MainlandGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainlandGateway.swift; sourceTree = "<group>"; };
 		CA000002000000000000A003 /* MainlandRouting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainlandRouting.swift; sourceTree = "<group>"; };
+		DA2420000000000000000501 /* DNSRouting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSRouting.swift; sourceTree = "<group>"; };
+		DA2420000000000000000801 /* DNSAliasChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSAliasChecks.swift; sourceTree = "<group>"; };
+		DA2420000000000000000701 /* DNSAliases.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSAliases.swift; sourceTree = "<group>"; };
+		DA2420000000000000000401 /* DNSDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSDiagnostics.swift; sourceTree = "<group>"; };
+		DA2420000000000000000301 /* DNSInterfaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSInterfaces.swift; sourceTree = "<group>"; };
 		CA000002000000000000A004 /* MainlandPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainlandPlan.swift; sourceTree = "<group>"; };
 		CA000002000000000000A005 /* MainlandRoutingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainlandRoutingView.swift; sourceTree = "<group>"; };
+		DA2420000000000000000601 /* DNSRoutingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSRoutingView.swift; sourceTree = "<group>"; };
+		DA2420000000000000000901 /* DNSAliasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSAliasView.swift; sourceTree = "<group>"; };
 		CA000002000000000000A006 /* MainlandIPv4.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = MainlandIPv4.txt; sourceTree = "<group>"; };
 		CA000002000000000000A009 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
 		CA000002000000000000A008 /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ThirdPartyNotices.txt; sourceTree = "<group>"; };
@@ -283,6 +302,8 @@
 				39229F41297262290013B40F /* SettingsView */,
 				39229F3029700FFF0013B40F /* MainWindow.swift */,
 				CA000002000000000000A005 /* MainlandRoutingView.swift */,
+				DA2420000000000000000601 /* DNSRoutingView.swift */,
+				DA2420000000000000000901 /* DNSAliasView.swift */,
 				AA000002000000000000AA07 /* SidebarView.swift */,
 				AA000002000000000000AA08 /* GroupSheets.swift */,
 				AA000002000000000000AA09 /* RouteListView.swift */,
@@ -335,6 +356,7 @@
 				AA000004000000000000BB02 /* cn.magicdian.staticrouter.service.plist */,
 				39625610296EB1E400DB6000 /* ProcessRunner.swift */,
 				3962561E296EE01C00DB6000 /* PFRouteWriter.swift */,
+				DA2420000000000000000201 /* DNSResolverWriter.swift */,
 				39625613296EBB1E00DB6000 /* SelfUninstaller.swift */,
 			);
 			path = RouteHelper;
@@ -355,6 +377,7 @@
 				39625608296C54D400DB6000 /* HelperToolLaunchdPropertyList.swift */,
 				39625615296EBDC900DB6000 /* CodeInfo.swift */,
 				3962561A296EE01B00DB6000 /* RouterCommand.swift */,
+				DA2420000000000000000100 /* DNSResolver.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -430,6 +453,11 @@
 				CA000002000000000000A001 /* MainlandIPLibrary.swift */,
 				CA000002000000000000A002 /* MainlandGateway.swift */,
 				CA000002000000000000A003 /* MainlandRouting.swift */,
+				DA2420000000000000000501 /* DNSRouting.swift */,
+				DA2420000000000000000801 /* DNSAliasChecks.swift */,
+				DA2420000000000000000701 /* DNSAliases.swift */,
+				DA2420000000000000000401 /* DNSDiagnostics.swift */,
+				DA2420000000000000000301 /* DNSInterfaces.swift */,
 				CA000002000000000000A004 /* MainlandPlan.swift */,
 				AA000002000000000000AA04 /* RouterService.swift */,
 				AA000002000000000000AA05 /* CoreDataMigrator.swift */,
@@ -618,9 +646,11 @@
 				39625611296EB1E400DB6000 /* ProcessRunner.swift in Sources */,
 				CA000001000000000000A007 /* SystemRouteReader.swift in Sources */,
 				3962561D296EE01C00DB6000 /* PFRouteWriter.swift in Sources */,
+				DA2420000000000000000200 /* DNSResolverWriter.swift in Sources */,
 				396255E0296C075400DB6000 /* main.swift in Sources */,
 				39625617296EBDC900DB6000 /* CodeInfo.swift in Sources */,
 				3962561C296EE01B00DB6000 /* RouterCommand.swift in Sources */,
+				DA2420000000000000000102 /* DNSResolver.swift in Sources */,
 				39625614296EBB1E00DB6000 /* SelfUninstaller.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -637,8 +667,15 @@
 				CA000001000000000000A001 /* MainlandIPLibrary.swift in Sources */,
 				CA000001000000000000A002 /* MainlandGateway.swift in Sources */,
 				CA000001000000000000A003 /* MainlandRouting.swift in Sources */,
+				DA2420000000000000000500 /* DNSRouting.swift in Sources */,
+				DA2420000000000000000800 /* DNSAliasChecks.swift in Sources */,
+				DA2420000000000000000700 /* DNSAliases.swift in Sources */,
+				DA2420000000000000000400 /* DNSDiagnostics.swift in Sources */,
+				DA2420000000000000000300 /* DNSInterfaces.swift in Sources */,
 				CA000001000000000000A004 /* MainlandPlan.swift in Sources */,
 				CA000001000000000000A005 /* MainlandRoutingView.swift in Sources */,
+				DA2420000000000000000600 /* DNSRoutingView.swift in Sources */,
+				DA2420000000000000000900 /* DNSAliasView.swift in Sources */,
 				AA000001000000000000AA04 /* RouterService.swift in Sources */,
 				AA000001000000000000AA05 /* CoreDataMigrator.swift in Sources */,
 				AA000001000000000000AA06 /* RouteStateCalibrator.swift in Sources */,
@@ -670,6 +707,7 @@
 				39625609296C54D400DB6000 /* HelperToolLaunchdPropertyList.swift in Sources */,
 				39625616296EBDC900DB6000 /* CodeInfo.swift in Sources */,
 				3962561B296EE01B00DB6000 /* RouterCommand.swift in Sources */,
+				DA2420000000000000000101 /* DNSResolver.swift in Sources */,
 				AA000001000000000000BB02 /* InstallMethod.swift in Sources */,
 				CA000001000000000000B101 /* HelperRecovery.swift in Sources */,
 				AA000001000000000000BB03 /* PrivilegedHelperManager.swift in Sources */,
@@ -714,7 +752,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 97;
+				CURRENT_PROJECT_VERSION = 99;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -745,7 +783,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 97;
+				CURRENT_PROJECT_VERSION = 99;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -907,9 +945,9 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				CURRENT_PROJECT_VERSION = 97;
+				CURRENT_PROJECT_VERSION = 99;
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
-				MARKETING_VERSION = 2.4.1;
+				MARKETING_VERSION = 2.4.2;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.magicdian.staticrouter;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = ROUTER;
@@ -937,9 +975,9 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				CURRENT_PROJECT_VERSION = 97;
+				CURRENT_PROJECT_VERSION = 99;
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
-				MARKETING_VERSION = 2.4.1;
+				MARKETING_VERSION = 2.4.2;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.magicdian.staticrouter;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = ROUTER;
