@@ -1,4 +1,5 @@
 //
+//  Modified by misnet for the StaticRouteHelper 2.4.1 fork.
 //  SidebarView.swift
 //  StaticRouteHelper
 //
@@ -11,6 +12,9 @@ import SwiftData
 @available(macOS 14, *)
 struct SidebarView: View {
     @Binding var selection: SidebarItem?
+    @Binding var routeError: String?
+    @EnvironmentObject private var routerService: RouterService
+    @EnvironmentObject private var mainland: MainlandRouting
     @Query(sort: \RouteGroup.sortOrder) private var groups: [RouteGroup]
     @Query private var allRoutes: [RouteRule]
     @State private var showAddGroupSheet = false
@@ -27,22 +31,34 @@ struct SidebarView: View {
                 .tag(SidebarItem.allRoutes)
 
             // MARK: Groups Section
-            if !groups.isEmpty {
-                Section(String(localized: "sidebar.section.groups")) {
-                    ForEach(groups) { group in
-                        Label(group.name, systemImage: group.iconName ?? "folder")
-                            .font(.body.weight(.medium))
-                            .badge(group.routes.count)
-                            .tag(SidebarItem.group(group))
-                            .contextMenu {
-                                Button(String(localized: "sidebar.group.context.rename")) { groupToRename = group }
-                                Divider()
-                                Button(String(localized: "sidebar.group.context.delete"), role: .destructive) { groupToDelete = group }
-                            }
+            Section(String(localized: "sidebar.section.groups")) {
+                Label(String(localized: "mainland.title"), systemImage: "globe.asia.australia")
+                    .badge(mainland.managed)
+                    .tag(SidebarItem.mainland)
+                    .contextMenu {
+                        Button(String(localized: "sidebar.group.context.activate")) {
+                            selection = .mainland
+                            mainland.prepare(enable: true)
+                        }
+                        .disabled(mainland.busy || mainland.active || !routerService.canChangeRoutes)
+                        Button(String(localized: "sidebar.group.context.deactivate")) {
+                            selection = .mainland
+                            mainland.prepare(enable: false)
+                        }
+                        .disabled(mainland.busy || !mainland.active || !routerService.canChangeRoutes)
                     }
-                    .onMove { from, to in
-                        moveGroups(from: from, to: to)
-                    }
+
+                ForEach(groups) { group in
+                    Label(group.name, systemImage: group.iconName ?? "folder")
+                        .font(.body.weight(.medium))
+                        .badge(group.routes.count)
+                        .tag(SidebarItem.group(group))
+                        .contextMenu {
+                            groupMenu(for: group)
+                        }
+                }
+                .onMove { from, to in
+                    moveGroups(from: from, to: to)
                 }
             }
 
@@ -76,6 +92,40 @@ struct SidebarView: View {
             Button(String(localized: "sidebar.group.alert.delete.cancel"), role: .cancel) { groupToDelete = nil }
         } message: {
             Text(String(localized: "sidebar.group.alert.delete.message"))
+        }
+    }
+
+    @ViewBuilder
+    private func groupMenu(for group: RouteGroup) -> some View {
+        let routes = group.routes
+        let busy = routes.contains { routerService.updatingRouteIDs.contains($0.id) }
+        let canUpdate = routerService.canChangeRoutes && !busy
+        Button(String(localized: "sidebar.group.context.activate")) {
+            setActive(true, for: group)
+        }
+        .disabled(!canUpdate || !routes.contains { !$0.isActive })
+        Button(String(localized: "sidebar.group.context.deactivate")) {
+            setActive(false, for: group)
+        }
+        .disabled(!canUpdate || !routes.contains(where: \.isActive))
+        Divider()
+        Button(String(localized: "sidebar.group.context.rename")) { groupToRename = group }
+        Divider()
+        Button(String(localized: "sidebar.group.context.delete"), role: .destructive) { groupToDelete = group }
+            .disabled(busy)
+    }
+
+    private func setActive(_ active: Bool, for group: RouteGroup) {
+        let routes = group.routes
+        Task {
+            let failures = await routerService.setActive(active, for: routes)
+            modelContext.saveOrLog(operation: "SidebarView.setActive")
+            guard routerService.smAppServiceRecoveryState == nil, let first = failures.first else { return }
+            routeError = String(
+                format: String(localized: "sidebar.group.alert.update_failed"),
+                group.name, failures.count,
+                first.rule.cidrNotation, first.error.localizedDescription
+            )
         }
     }
 
@@ -140,25 +190,5 @@ struct SidebarView: View {
             group.sortOrder = index
         }
         modelContext.saveOrLog(operation: "SidebarView.moveGroups")
-    }
-}
-
-// MARK: - Group Context Menu
-
-/// Context menu buttons for a sidebar group row.
-@available(macOS 14, *)
-struct GroupContextMenu: View {
-    let group: RouteGroup
-    @Binding var showRenameSheet: Bool
-    @Binding var showDeleteAlert: Bool
-
-    var body: some View {
-        Button(String(localized: "sidebar.group.context.rename")) {
-            showRenameSheet = true
-        }
-        Divider()
-        Button(String(localized: "sidebar.group.context.delete"), role: .destructive) {
-            showDeleteAlert = true
-        }
     }
 }

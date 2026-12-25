@@ -1,15 +1,18 @@
 //
+//  Modified by misnet for the StaticRouteHelper 2.4.1 fork.
 //  MainWindow.swift
 //  StaticRouteHelper
 //
 
 import SwiftUI
+import SwiftData
 
 // MARK: - Sidebar Selection (macOS 14+)
 
 @available(macOS 14, *)
 enum SidebarItem: Hashable {
     case allRoutes
+    case mainland
     case group(RouteGroup)
     case systemRoutes
 }
@@ -43,11 +46,15 @@ struct MainWindow: View {
 @available(macOS 14, *)
 struct MainWindow14: View {
     @EnvironmentObject private var routerService: RouterService
+    @Environment(\.modelContext) private var modelContext
+    @StateObject private var mainland = MainlandRouting.shared
     @State private var selection: SidebarItem? = .allRoutes
+    @State private var routeError: String?
+    @State private var recoveryError: String?
 
     var body: some View {
         NavigationSplitView {
-            SidebarView(selection: $selection)
+            SidebarView(selection: $selection, routeError: $routeError)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 280)
         } detail: {
             detail(for: selection)
@@ -64,6 +71,66 @@ struct MainWindow14: View {
                 )
         }
         .frame(minWidth: 600, minHeight: 420)
+        .environmentObject(mainland)
+        .task { await mainland.start(router: routerService, context: modelContext) }
+        .onReceive(NotificationCenter.default.publisher(for: .routeTableNeedsRecalibration)) { _ in
+            mainland.refresh(networkChanged: true)
+        }
+        .onReceive(Timer.publish(every: 3600, on: .main, in: .common).autoconnect()) { _ in
+            mainland.checkForUpdates()
+        }
+        .alert(
+            String(localized: "route.alert.update_failed.title"),
+            isPresented: Binding(
+                get: { routeError != nil },
+                set: { if !$0 { routeError = nil } }
+            )
+        ) {
+            Button(String(localized: "common.ok"), role: .cancel) {}
+        } message: {
+            Text(routeError ?? "")
+        }
+        .alert(
+            String(localized: "route.list.recovery.alert.title"),
+            isPresented: Binding(
+                get: { routerService.smAppServiceRecoveryState != nil },
+                set: { if !$0 { routerService.clearSMAppServiceRecoveryState() } }
+            )
+        ) {
+            if routerService.smAppServiceRecoveryState?.canAutoReinstall == true {
+                Button(String(localized: "route.list.recovery.alert.auto_reinstall")) {
+                    performAutoReinstall()
+                }
+            }
+            Button(String(localized: "route.list.recovery.alert.cancel"), role: .cancel) {
+                routerService.clearSMAppServiceRecoveryState()
+            }
+        } message: {
+            let fallback = String(localized: "route.list.recovery.alert.message")
+            Text(routerService.smAppServiceRecoveryState?.errorMessage ?? fallback)
+        }
+        .alert(
+            String(localized: "route.list.recovery.alert.title"),
+            isPresented: Binding(get: { recoveryError != nil }, set: { if !$0 { recoveryError = nil } })
+        ) {
+            if routerService.helperStatus == .installed && routerService.helperManager.activeMethod == .smAppService {
+                Button(String(localized: "route.helper.retry")) { performAutoReinstall() }
+            }
+            Button(String(localized: "common.ok"), role: .cancel) {}
+        } message: {
+            Text(recoveryError ?? "")
+        }
+    }
+
+    private func performAutoReinstall() {
+        Task {
+            do {
+                try await routerService.autoReinstallSMAppServiceHelper()
+                routerService.clearSMAppServiceRecoveryState()
+            } catch {
+                recoveryError = error.localizedDescription
+            }
+        }
     }
 
     @ViewBuilder
@@ -72,9 +139,13 @@ struct MainWindow14: View {
             helperBanner
             switch item {
             case .allRoutes, .none:
-                RouteListView(group: nil)
+                RouteListView(group: nil, routeError: $routeError)
+                    .disabled(routerService.applyingMainlandRoutes)
+            case .mainland:
+                MainlandRoutingView()
             case .group(let group):
-                RouteListView(group: group)
+                RouteListView(group: group, routeError: $routeError)
+                    .disabled(routerService.applyingMainlandRoutes)
             case .systemRoutes:
                 SystemRouteTableView()
             }
@@ -85,7 +156,11 @@ struct MainWindow14: View {
     /// 1) pending activation, 2) not installed-like states, 3) bless upgrade info.
     @ViewBuilder
     private var helperBanner: some View {
-        if routerService.helperStatus == .pendingActivation {
+        if routerService.isAutoReinstallInProgress {
+            StatusBanner(style: .info, message: "route.helper.reconnecting") {
+                ProgressView().controlSize(.small)
+            }
+        } else if routerService.helperStatus == .pendingActivation {
             // Priority 1: installed but background switch is off — needs user approval
             StatusBanner(style: .warning, message: "helper.banner.pending_approval.message") {
                 SettingsNavigator.Entry {

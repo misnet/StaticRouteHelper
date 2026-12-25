@@ -1,4 +1,5 @@
 //
+//  Modified by misnet for the StaticRouteHelper 2.4.1 fork.
 //  PFRouteWriter.swift
 //  cn.magicdian.staticrouter.helper
 //
@@ -12,6 +13,10 @@ import Darwin
 /// Requires the process to be running as root.
 enum PFRouteWriter {
 
+    // SecureXPC can dispatch multiple handlers concurrently. Serialize single writes and
+    // batch snapshot + writes so they cannot invalidate each other's preconditions.
+    private static let writeLock = NSLock()
+
     // Monotonic sequence counter for rt_msghdr.rtm_seq
     private static var _seq: Int32 = 0
     private static func nextSeq() -> Int32 {
@@ -23,6 +28,8 @@ enum PFRouteWriter {
     /// - Parameter request: The structured route write request.
     /// - Returns: A `RouteWriteReply` indicating success or describing the failure.
     static func write(request: RouteWriteRequest) -> RouteWriteReply {
+        writeLock.lock()
+        defer { writeLock.unlock() }
         NSLog("PFRouteWriter: %@ %@ via %@ (%@)",
               request.add ? "ADD" : "DELETE",
               request.network,
@@ -40,21 +47,100 @@ enum PFRouteWriter {
 
         let rtmType: UInt8 = request.add ? UInt8(RTM_ADD) : UInt8(RTM_DELETE)
 
+        let result: RouteBatchResult
         switch request.gatewayType {
         case .ipAddress:
-            return writeIPGatewayRoute(sock: sock,
+            result = writeIPGatewayRoute(sock: sock,
                                        rtmType: rtmType,
                                        network: request.network,
                                        mask: request.mask,
                                        gateway: request.gateway)
         case .interface:
-            return writeInterfaceRoute(sock: sock,
+            result = writeInterfaceRoute(sock: sock,
                                        rtmType: rtmType,
                                        network: request.network,
                                        mask: request.mask,
                                        ifaceName: request.gateway)
         }
+        // Preserve the original single-route idempotent contract for EEXIST and ESRCH.
+        return RouteWriteReply(success: result.status != .failed, errorMessage: result.errorMessage)
     }
+
+    // MARK: - Batched IP gateway routes
+
+    static func writeBatch(request: RouteBatchRequest) -> RouteBatchReply {
+        writeLock.lock()
+        defer { writeLock.unlock() }
+        var sock: Int32 = -1
+        defer { if sock >= 0 { close(sock) } }
+        return processBatch(request, snapshot: SystemRouteReader.readVerifiedRoutes) { network, mask in
+            if sock < 0 { sock = socket(PF_ROUTE, SOCK_RAW, AF_UNSPEC) }
+            guard sock >= 0 else {
+                return RouteBatchResult(status: .failed, errorMessage: "PF_ROUTE: \(String(cString: strerror(errno)))")
+            }
+            return writeIPGatewayRoute(sock: sock,
+                                       rtmType: UInt8(request.add ? RTM_ADD : RTM_DELETE),
+                                       network: network,
+                                       mask: mask,
+                                       gateway: request.gateway)
+        }
+    }
+
+    /// Keep snapshot and socket I/O injectable so the batch policy can be tested without root.
+    static func processBatch(
+        _ request: RouteBatchRequest,
+        snapshot: () throws -> [SystemRouteEntry],
+        write: (String, String) -> RouteBatchResult
+    ) -> RouteBatchReply {
+        let cidrs = request.cidrs
+        guard (1...RouteBatchRequest.maxCount).contains(cidrs.count) else {
+            return RouteBatchReply(results: [])
+        }
+        func failAll(_ message: String) -> RouteBatchReply {
+            let error = RouteBatchResult(status: .failed, errorMessage: message)
+            return RouteBatchReply(results: Array(repeating: error, count: cidrs.count))
+        }
+        guard RouteBatchRequest.isValidGateway(request.gateway) else {
+            return failAll("Invalid IPv4 gateway")
+        }
+        // Avoid routing the gateway to itself on add. Cleanup uses the recorded
+        // gateway and the exact on-system match below, even after a network change.
+        let networks = cidrs.compactMap {
+            RouteBatchRequest.publicNetwork($0, excluding: request.add ? request.gateway : nil)
+        }
+        guard networks.count == cidrs.count else {
+            return failAll("Invalid IPv4 prefix or destination contains the gateway")
+        }
+        let targets = Set(cidrs)
+        guard targets.count == cidrs.count else { return failAll("Duplicate IPv4 prefix") }
+
+        var existing = [String: [SystemRouteEntry]]()
+        do {
+            // Only index entries in this batch, once per batch rather than per route.
+            for entry in try snapshot() {
+                guard let key = entry.cidr, targets.contains(key) else { continue }
+                existing[key, default: []].append(entry)
+            }
+        } catch {
+            return failAll("Cannot verify system routes: \(error.localizedDescription)")
+        }
+
+        let results = zip(cidrs, networks).map { cidr, network -> RouteBatchResult in
+            if request.add {
+                if existing[cidr] != nil { return RouteBatchResult(status: .alreadyExists) }
+            } else {
+                guard let matches = existing[cidr] else { return RouteBatchResult(status: .notFound) }
+                // A route may have been replaced since the app recorded its ownership.
+                guard matches.count == 1, let entry = matches.first,
+                      entry.isStatic, entry.isGateway, !entry.isScoped, entry.gateway == request.gateway else {
+                    return RouteBatchResult(status: .failed, errorMessage: "Route changed or is ambiguous")
+                }
+            }
+            return write(network.network, network.mask)
+        }
+        return RouteBatchReply(results: results)
+    }
+
     // MARK: - IP Gateway Path
 
     /// Build and send RTM_ADD/RTM_DELETE with RTA_DST | RTA_GATEWAY | RTA_NETMASK.
@@ -62,12 +148,12 @@ enum PFRouteWriter {
                                             rtmType: UInt8,
                                             network: String,
                                             mask: String,
-                                            gateway: String) -> RouteWriteReply {
+                                            gateway: String) -> RouteBatchResult {
         guard let dstSin = makeSockaddrIn(ip: network),
               let gwSin  = makeSockaddrIn(ip: gateway),
               let nmSin  = makeSockaddrIn(ip: mask) else {
-            return RouteWriteReply(success: false,
-                                   errorMessage: "Invalid IPv4 address in request (dst=\(network) gw=\(gateway) mask=\(mask))")
+            return RouteBatchResult(status: .failed,
+                                    errorMessage: "Invalid IPv4 address in request (dst=\(network) gw=\(gateway) mask=\(mask))")
         }
 
         // Layout: rt_msghdr | sockaddr_in (dst) | sockaddr_in (gateway) | sockaddr_in (netmask)
@@ -112,19 +198,19 @@ enum PFRouteWriter {
                                             rtmType: UInt8,
                                             network: String,
                                             mask: String,
-                                            ifaceName: String) -> RouteWriteReply {
+                                            ifaceName: String) -> RouteBatchResult {
         // Resolve interface index
         let ifIndex = ifaceName.withCString { if_nametoindex($0) }
         guard ifIndex != 0 else {
             let msg = "Interface not found: \(ifaceName)"
             NSLog("PFRouteWriter: %@", msg)
-            return RouteWriteReply(success: false, errorMessage: msg)
+            return RouteBatchResult(status: .failed, errorMessage: msg)
         }
 
         guard let dstSin = makeSockaddrIn(ip: network),
               let nmSin  = makeSockaddrIn(ip: mask) else {
-            return RouteWriteReply(success: false,
-                                   errorMessage: "Invalid IPv4 address in request (dst=\(network) mask=\(mask))")
+            return RouteBatchResult(status: .failed,
+                                    errorMessage: "Invalid IPv4 address in request (dst=\(network) mask=\(mask))")
         }
 
         // Build sockaddr_dl for the interface gateway
@@ -166,26 +252,28 @@ enum PFRouteWriter {
 
     // MARK: - Helpers
 
-    /// Write the assembled buffer to the PF_ROUTE socket and map errno to a reply.
-    ///
-    /// 幂等语义（issue #20）：网络拔插时内核会自行增删路由，应用随后发起的
-    /// 写操作命中 ESRCH（删除不存在的路由）或 EEXIST（添加已存在的路由）
-    /// 属于"目标状态已达成"，按成功处理，否则开关会永远卡在错误状态。
-    private static func sendBuffer(sock: Int32, buf: Data, isAdd: Bool) -> RouteWriteReply {
+    private static func sendBuffer(sock: Int32, buf: Data, isAdd: Bool) -> RouteBatchResult {
         let n = buf.withUnsafeBytes { ptr in
             Darwin.write(sock, ptr.baseAddress!, buf.count)
         }
-        if n >= 0 {
-            return RouteWriteReply(success: true, errorMessage: nil)
+        if n == buf.count {
+            return RouteBatchResult(status: isAdd ? .added : .removed)
         }
-        let err = errno
+        let err = n < 0 ? errno : EIO
+        let result = writeFailure(errno: err, isAdd: isAdd)
+        if let message = result.errorMessage {
+            NSLog("PFRouteWriter: write failed errno=%d — %@", err, message)
+        }
+        return result
+    }
+
+    /// A race after the snapshot must never turn EEXIST into ownership of a pre-existing route.
+    static func writeFailure(errno err: Int32, isAdd: Bool) -> RouteBatchResult {
         switch err {
         case EEXIST where isAdd:
-            NSLog("PFRouteWriter: ADD hit EEXIST — route already present, treating as success")
-            return RouteWriteReply(success: true, errorMessage: nil)
+            return RouteBatchResult(status: .alreadyExists)
         case ESRCH where !isAdd:
-            NSLog("PFRouteWriter: DELETE hit ESRCH — route already absent, treating as success")
-            return RouteWriteReply(success: true, errorMessage: nil)
+            return RouteBatchResult(status: .notFound)
         default:
             let msg: String
             switch err {
@@ -196,8 +284,7 @@ enum PFRouteWriter {
             default:
                 msg = "Route operation failed: \(String(cString: strerror(err)))"
             }
-            NSLog("PFRouteWriter: write failed errno=%d — %@", err, msg)
-            return RouteWriteReply(success: false, errorMessage: msg)
+            return RouteBatchResult(status: .failed, errorMessage: msg)
         }
     }
 

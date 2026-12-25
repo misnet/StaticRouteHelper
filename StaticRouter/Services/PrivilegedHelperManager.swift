@@ -1,4 +1,5 @@
 //
+//  Modified by misnet for the StaticRouteHelper 2.4.1 fork.
 //  PrivilegedHelperManager.swift
 //  StaticRouter
 //
@@ -331,14 +332,17 @@ final class PrivilegedHelperManager: ObservableObject {
 
     // MARK: - uninstall()
 
-    /// Recovery-only path: force uninstall helper via AppleScript, regardless of current method details.
-    /// Used when SMAppService is installed but XPC becomes unreachable after updates.
+    /// Only unregister our approved daemon. A stale registration can still report .enabled.
     @MainActor
-    func forceUninstallWithAppleScriptForRecovery() async throws {
-        logger.info("Force-uninstalling helper via osascript for recovery")
-        try await uninstallForciblyWithAppleScript()
-        refreshState()
-        startStateBurstPollingWindow()
+    func unregisterAppServiceForRecovery() async throws {
+        guard #available(macOS 14, *), activeMethod == .smAppService else {
+            throw RouterError.helperNotAvailable
+        }
+        let service = SMAppService.daemon(plistName: "\(constants.appServiceLabel).plist")
+        guard service.status == .enabled else { throw RouterError.helperNotAvailable }
+        defer { refreshState() }
+        try await service.unregister()
+        logger.notice("SMAppService unregistered for recovery")
     }
 
     /// Uninstalls the helper using the path matching `activeMethod`.

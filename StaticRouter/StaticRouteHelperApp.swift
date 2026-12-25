@@ -1,4 +1,5 @@
 //
+//  Modified by misnet for the StaticRouteHelper 2.4.1 fork.
 //  StaticRouteHelperApp.swift
 //  StaticRouteHelper
 //
@@ -49,13 +50,12 @@ struct StaticRouteHelperApp: App {
     private func onStartup() async {
         if #available(macOS 14, *) {
             await startupCalibration14()
+            await routerService.checkHelperConnection()
         } else {
             await routerService.refreshSystemRoutes()
             // 12–13 路径同样需要定期 checkpoint，保证 Core Data 的 WAL 落盘
             StoreFlusher.shared.start(backend: legacyStack)
         }
-        // 更新检查完全交给 Sparkle 的启动调度（startingUpdater 自带首次检查），
-        // 不再手动触发——手动触发曾与 Sparkle 的自动首检叠加出两个提示窗（issue 反馈）
     }
 
     @available(macOS 14, *)
@@ -90,23 +90,18 @@ struct StaticRouteHelperApp: App {
         guard #available(macOS 14, *) else { return }
         guard
             let destination = notification.userInfo?["destination"] as? String,
-            let gateway = notification.userInfo?["gateway"] as? String,
-            let isAdd = notification.userInfo?["isAdd"] as? Bool
+            let gateway = notification.userInfo?["gateway"] as? String
         else { return }
 
         let context = Self.sharedModelContainer.mainContext
         let descriptor = FetchDescriptor<RouteRule>()
         guard let rules = try? context.fetch(descriptor) else { return }
 
-        var changed = false
-        for rule in rules {
-            guard rule.network == destination && rule.gateway == gateway else { continue }
-            if rule.isActive != isAdd {
-                rule.isActive = isAdd
-                changed = true
-            }
-        }
-        if changed { context.saveOrLog(operation: "handleRouteChange") }
+        // Multiple prefixes may share a destination and next hop.
+        let matching = rules.filter { $0.network == destination && $0.gateway == gateway }
+        guard !matching.isEmpty else { return }
+        RouteStateCalibrator.calibrate(rules: matching, systemRoutes: routerService.systemRoutes)
+        if context.hasChanges { context.saveOrLog(operation: "handleRouteChange") }
     }
 
     /// 路由表可能失配（事件丢失 / 网络拔插）时的全量对账（issue #20）：

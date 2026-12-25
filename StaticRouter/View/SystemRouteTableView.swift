@@ -1,4 +1,5 @@
 //
+//  Modified by misnet for the StaticRouteHelper 2.4.1 fork.
 //  SystemRouteTableView.swift
 //  StaticRouteHelper
 //
@@ -23,6 +24,7 @@ struct SystemRouteTableView: View {
 @available(macOS 14, *)
 private struct SystemRouteTableView14: View {
     @EnvironmentObject private var routerService: RouterService
+    @EnvironmentObject private var mainland: MainlandRouting
     @Query private var userRoutes: [RouteRule]
 
     @State private var searchText = ""
@@ -36,33 +38,32 @@ private struct SystemRouteTableView14: View {
         if searchText.isEmpty { return routes }
         let lower = searchText.lowercased()
         return routes.filter {
-            $0.destination.lowercased().contains(lower)
+            ($0.cidr ?? $0.destination).lowercased().contains(lower)
             || $0.gateway.lowercased().contains(lower)
             || $0.networkInterface.lowercased().contains(lower)
         }
     }
 
-    private func isUserRoute(_ entry: SystemRouteEntry) -> Bool {
-        let normalizedDest = normalizeIPv4Destination(entry.destination)
-        return userRoutes.contains { rule in
-            rule.network == normalizedDest && rule.gateway == entry.gateway
-        }
-    }
-
-    private var myRoutes: [SystemRouteEntry] { filteredRoutes.filter { isUserRoute($0) } }
-    private var displayedRoutes: [SystemRouteEntry] { showOnlyMyRoutes ? myRoutes : filteredRoutes }
-
     var body: some View {
-        SystemRouteTableContent(
+        let manual = Set(userRoutes.map { $0.cidrNotation + "@" + $0.gateway })
+        let owned = mainland.journal?.owned ?? [:]
+        let isUserRoute: (SystemRouteEntry) -> Bool = { entry in
+            guard let cidr = entry.cidr else { return false }
+            return manual.contains(cidr + "@" + entry.gateway)
+                || (!entry.isScoped && entry.isStatic && entry.isGateway && owned[cidr] == entry.gateway)
+        }
+        let filtered = filteredRoutes
+        let mine = filtered.filter(isUserRoute)
+        return SystemRouteTableContent(
             routerService: routerService,
             searchText: $searchText,
             showOnlyMyRoutes: $showOnlyMyRoutes,
             lastRefreshTime: $lastRefreshTime,
             isRefreshing: $isRefreshing,
             errorMessage: $errorMessage,
-            filteredRoutes: filteredRoutes,
-            displayedRoutes: displayedRoutes,
-            myRoutes: myRoutes,
+            filteredRoutes: filtered,
+            displayedRoutes: showOnlyMyRoutes ? mine : filtered,
+            myRoutes: mine,
             isUserRoute: isUserRoute
         )
     }
@@ -87,7 +88,7 @@ private struct LegacySystemRouteTableView: View {
         if searchText.isEmpty { return routes }
         let lower = searchText.lowercased()
         return routes.filter {
-            $0.destination.lowercased().contains(lower)
+            ($0.cidr ?? $0.destination).lowercased().contains(lower)
             || $0.gateway.lowercased().contains(lower)
             || $0.networkInterface.lowercased().contains(lower)
         }
@@ -268,7 +269,7 @@ private struct SystemRouteTableContent: View {
                                     .foregroundStyle(RouterTheme.accent)
                                     .imageScale(.small)
                             }
-                            Text(entry.destination)
+                            Text(entry.cidr ?? entry.destination)
                                 .font(.system(.body, design: .monospaced))
                         }
                         .padding(.vertical, 1)

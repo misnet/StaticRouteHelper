@@ -1,4 +1,5 @@
 //
+//  Modified by misnet for the StaticRouteHelper 2.4.1 fork.
 //  RouteStateCalibrator.swift
 //  StaticRouteHelper
 //
@@ -19,10 +20,12 @@ enum RouteStateCalibrator {
     @MainActor
     static func calibrate(rules: [RouteRule], systemRoutes: [SystemRouteEntry]) {
         let interfacesWithIPv4 = SystemRouteReader.interfaceNamesWithIPv4()
+        // Match exact prefixes. A regional /16 must not light up an unrelated /24.
+        let entries = Dictionary(grouping: systemRoutes, by: \.destination)
         for rule in rules {
-            let routeExists = systemRoutes.contains { entry in
-                normalizeIPv4Destination(entry.destination) == rule.network && entry.gateway == rule.gateway
-            }
+            let routeExists = entries[rule.network]?.contains { entry in
+                (entry.prefixLength == nil || entry.prefixLength == rule.prefixLength) && entry.gateway == rule.gateway
+            } ?? false
             let isActuallyActive: Bool
             if rule.gatewayType == .interface {
                 isActuallyActive = routeExists && interfacesWithIPv4.contains(rule.gateway)

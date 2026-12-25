@@ -1,10 +1,12 @@
 //
+//  Modified by misnet for the StaticRouteHelper 2.4.1 fork.
 //  RouterService.swift
 //  StaticRouteHelper
 //
 
 import Foundation
 import Combine
+import OSLog
 import AppKit
 import Network
 import SecureXPC
@@ -23,18 +25,6 @@ extension Notification.Name {
     static let routeTableNeedsRecalibration = Notification.Name("cn.magicdian.staticrouter.routeTableNeedsRecalibration")
 }
 
-// MARK: - SystemRouteEntry
-
-/// 表示系统路由表中的一条条目（来自 PF_ROUTE socket）
-struct SystemRouteEntry: Identifiable {
-    let id = UUID()
-    let destination: String
-    let gateway: String
-    let flags: String
-    let networkInterface: String
-    let expire: String
-}
-
 // MARK: - RouterError
 
 /// RouterService 操作错误类型
@@ -43,6 +33,8 @@ enum RouterError: LocalizedError {
     case helperNotAvailable
     /// PF_ROUTE socket 写入失败
     case routeWriteFailed(String)
+    /// Helper 回复成功，但实际路由与请求不符
+    case routeStateMismatch
     /// XPC 通信错误
     case xpcError(String)
     /// 自动重装流程正在进行
@@ -53,15 +45,17 @@ enum RouterError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .helperNotAvailable:
-            return "Helper 工具未安装或不可用，请前往设置安装。"
+            return String(localized: "route.alert.helper_unavailable")
         case .routeWriteFailed(let message):
-            return "路由操作失败：\(message)"
+            return String(format: String(localized: "route.alert.write_failed"), message)
+        case .routeStateMismatch:
+            return String(localized: "route.alert.state_mismatch")
         case .xpcError(let msg):
-            return "XPC 通信错误：\(msg)"
+            return String(format: String(localized: "route.alert.xpc_error"), msg)
         case .helperRecoveryInProgress:
-            return "自动重装进行中，请稍候。"
+            return String(localized: "route.helper.busy")
         case .helperRecoveryFailed(let msg):
-            return "自动重装失败：\(msg)"
+            return msg
         }
     }
 }
@@ -90,6 +84,17 @@ final class RouterService: ObservableObject {
     @Published var smAppServiceRecoveryState: SMAppServiceRecoveryState?
     /// 自动重装是否正在进行（用于并发保护和 UI 禁用）
     @Published private(set) var isAutoReinstallInProgress: Bool = false
+    /// 同一条规则可能出现在多个分组和窗口中。
+    @Published private(set) var updatingRouteIDs: Set<UUID> = []
+
+    @Published private(set) var applyingMainlandRoutes = false
+    private var coalesceUntil = Date.distantPast
+
+    var canChangeRoutes: Bool { helperReady && !applyingMainlandRoutes }
+
+    private var helperReady: Bool {
+        helperStatus == .installed && !isAutoReinstallInProgress && smAppServiceRecoveryState == nil
+    }
 
     // MARK: Internal
 
@@ -98,8 +103,9 @@ final class RouterService: ObservableObject {
 
     // MARK: Private
 
+    private let helperLog = Logger(subsystem: "cn.magicdian.staticrouter", category: "helper-connection")
     private let jobBlessXPCClient: XPCClient
-    private let appServiceXPCClient: XPCClient
+    private var appServiceXPCClient: XPCClient
     private let helperMonitor: HelperToolMonitor
     private let sharedConstants: SharedConstant
 
@@ -181,17 +187,51 @@ final class RouterService: ObservableObject {
         recalibrationDebounceTask?.cancel()
     }
 
-    /// 操作失败后将单条规则的 isActive 校准到真实状态（避免开关卡在错误显示）。
+    // MARK: - Route Operations (SwiftData path – macOS 14+)
+
+    /// 单条开关和分组菜单共用。逐条写入，单条路由失败不影响其余规则。
     @available(macOS 14, *)
     @MainActor
-    func reconcileActiveState(for rule: RouteRule) {
-        RouteStateCalibrator.calibrate(rules: [rule], systemRoutes: SystemRouteReader.readRoutes())
-    }
+    func setActive(_ active: Bool, for rules: [RouteRule]) async -> [(rule: RouteRule, error: RouterError)] {
+        let targets = rules.filter { $0.isActive != active }
+        let ids = Set(rules.map(\.id))
+        guard !targets.isEmpty, canChangeRoutes, updatingRouteIDs.isDisjoint(with: ids) else { return [] }
+        updatingRouteIDs.formUnion(ids)
+        defer { updatingRouteIDs.subtract(ids) }
 
-    // MARK: - Route Operations (SwiftData path – macOS 14+)
+        var errors: [UUID: RouterError] = [:]
+        for rule in targets where rule.isActive != active {
+            do {
+                if active {
+                    try await activateRoute(rule)
+                } else {
+                    try await deactivateRoute(rule)
+                }
+                rule.isActive = active
+            } catch {
+                let failure = error as? RouterError ?? .xpcError(error.localizedDescription)
+                errors[rule.id] = failure
+                // Helper 通信中断时交给恢复弹窗处理，避免连续发出失败请求。
+                if case .xpcError = failure { break }
+                if !canChangeRoutes { break }
+            }
+        }
+
+        // Helper 将 EEXIST 视为成功。整批只回读一次，核对实际网关并校准失败的规则。
+        let snapshot = SystemRouteReader.readRoutes()
+        if !snapshot.isEmpty {
+            systemRoutes = snapshot
+            RouteStateCalibrator.calibrate(rules: targets, systemRoutes: snapshot)
+        }
+        return targets.compactMap { rule in
+            guard rule.isActive != active else { return nil }
+            return (rule, errors[rule.id] ?? .routeStateMismatch)
+        }
+    }
 
     /// 激活路由（向系统路由表添加一条静态路由）
     @available(macOS 14, *)
+    @MainActor
     func activateRoute(_ rule: RouteRule) async throws {
         guard helperStatus == .installed else {
             throw RouterError.helperNotAvailable
@@ -208,6 +248,7 @@ final class RouterService: ObservableObject {
 
     /// 停用路由（从系统路由表删除一条静态路由）
     @available(macOS 14, *)
+    @MainActor
     func deactivateRoute(_ rule: RouteRule) async throws {
         guard helperStatus == .installed else {
             throw RouterError.helperNotAvailable
@@ -262,6 +303,61 @@ final class RouterService: ObservableObject {
         }
     }
 
+    // MARK: - Mainland IPv4 batches
+
+    @MainActor
+    func beginMainlandChanges() throws {
+        guard canChangeRoutes, updatingRouteIDs.isEmpty else { throw RouterError.helperNotAvailable }
+        applyingMainlandRoutes = true
+    }
+
+    @MainActor
+    func endMainlandChanges(snapshot: [SystemRouteEntry]?) {
+        applyingMainlandRoutes = false
+        coalesceUntil = Date().addingTimeInterval(1)
+        if let snapshot {
+            systemRoutes = snapshot
+            NotificationCenter.default.post(name: .routeTableNeedsRecalibration, object: nil)
+        } else {
+            postRecalibrationDebounced(reason: "batchReadbackFailed")
+        }
+    }
+
+    /// Empty batches test protocol compatibility without submitting route changes.
+    @MainActor
+    func sendMainlandBatch(_ request: RouteBatchRequest) async throws -> RouteBatchReply {
+        guard applyingMainlandRoutes, helperReady else { throw RouterError.helperNotAvailable }
+        do {
+            let client: XPCClient
+            switch helperManager.activeMethod {
+            case .smAppService:
+                client = try await probeAppService()
+                guard client === appServiceXPCClient, helperManager.activeMethod == .smAppService else {
+                    throw RouterError.helperNotAvailable
+                }
+            case .smJobBless:
+                client = jobBlessXPCClient
+            case nil:
+                throw RouterError.helperNotAvailable
+            }
+            guard helperReady else { throw RouterError.helperNotAvailable }
+            let timeout = request.cidrs.isEmpty ? "route.helper.probe_timeout" : "route.helper.write_timeout"
+            return try await withHelperTimeout(NSLocalizedString(timeout, comment: "")) { finish in
+                client.sendMessage(request, to: SharedConstant.batchRoute) { result in
+                    finish(result.mapError { error in
+                        if case .routeNotRegistered = error {
+                            return .xpcError(String(localized: "mainland.helper.upgrade"))
+                        }
+                        return .xpcError(error.localizedDescription)
+                    })
+                }
+            }
+        } catch {
+            maybePublishSMAppServiceRecovery(for: error)
+            throw error
+        }
+    }
+
     // MARK: - System Routes
 
     /// 刷新系统路由表（通过 PF_ROUTE socket 读取内核路由表）
@@ -277,6 +373,7 @@ final class RouterService: ObservableObject {
     @MainActor
     func installHelper(method: InstallMethod) async throws -> InstallResult {
         let result = try await helperManager.install(method: method)
+        if method == .smAppService { resetAppServiceClient() }
         // Refresh published helperStatus after install attempt
         helperStatus = Self.resolveInstallationState(
             activeMethod: helperManager.activeMethod,
@@ -290,6 +387,7 @@ final class RouterService: ObservableObject {
     @MainActor
     func uninstallHelper() async throws {
         try await helperManager.uninstall()
+        resetAppServiceClient()
         helperStatus = Self.resolveInstallationState(
             activeMethod: helperManager.activeMethod,
             isPendingApproval: helperManager.isPendingApproval,
@@ -303,60 +401,140 @@ final class RouterService: ObservableObject {
         smAppServiceRecoveryState = nil
     }
 
-    /// 自动重装 SMAppService helper（先卸载后安装）。
-    /// 仅用于 SMAppService XPC 异常的恢复路径。
+    /// SMAppService.enabled 只表示已获授权。先用 SecureXPC 的空请求确认服务能响应。
+    @MainActor
+    func checkHelperConnection() async {
+        guard helperManager.activeMethod == .smAppService, canChangeRoutes else { return }
+        do {
+            _ = try await probeAppService()
+            helperLog.notice("SMAppService XPC handshake succeeded")
+        } catch {
+            helperLog.error("SMAppService XPC handshake failed: \(error.localizedDescription, privacy: .public)")
+            maybePublishSMAppServiceRecovery(for: error)
+        }
+    }
+
+    /// 只重新注册当前应用的守护进程，不删除独立安装的 SMJobBless 文件。
     @MainActor
     func autoReinstallSMAppServiceHelper() async throws {
-        guard !isAutoReinstallInProgress else {
+        guard !isAutoReinstallInProgress, !applyingMainlandRoutes, updatingRouteIDs.isEmpty else {
             throw RouterError.helperRecoveryInProgress
         }
-
-        guard helperManager.activeMethod == .smAppService else {
-            throw RouterError.helperRecoveryFailed("当前 helper 并非由 SMAppService 管理")
+        guard helperManager.activeMethod == .smAppService, !helperManager.isPendingApproval else {
+            throw RouterError.helperNotAvailable
         }
-
         isAutoReinstallInProgress = true
         smAppServiceRecoveryState = nil
         defer { isAutoReinstallInProgress = false }
 
-        do {
-            try await helperManager.forceUninstallWithAppleScriptForRecovery()
-            helperStatus = Self.resolveInstallationState(
-                activeMethod: helperManager.activeMethod,
-                isPendingApproval: helperManager.isPendingApproval,
-                constants: sharedConstants
-            )
-        } catch {
-            throw RouterError.helperRecoveryFailed("强制卸载失败：\(error.localizedDescription)")
-        }
-
-        // osascript 强制卸载后等待系统状态传播，再进行安装。
-        try? await Task.sleep(nanoseconds: 800_000_000)
-
-        let firstInstallResult = try await installHelper(method: .smAppService)
-        switch firstInstallResult {
-        case .success:
-            return
-        case .failed(let error):
-            // 对常见瞬态失败（Operation not permitted）进行一次延迟重试。
-            if shouldRetrySMAppServiceInstall(after: error) {
-                try? await Task.sleep(nanoseconds: 800_000_000)
-                let secondInstallResult = try await installHelper(method: .smAppService)
-                switch secondInstallResult {
-                case .success:
-                    return
-                case .failed(let secondError):
-                    throw RouterError.helperRecoveryFailed(recoveryInstallFailureMessage(from: secondError))
+        let result = try await HelperRecovery.run(
+            status: {
+                helperManager.refreshState()
+                helperStatus = Self.resolveInstallationState(
+                    activeMethod: helperManager.activeMethod,
+                    isPendingApproval: helperManager.isPendingApproval,
+                    constants: sharedConstants
+                )
+                guard helperManager.activeMethod == .smAppService else { return .unavailable }
+                return helperManager.isPendingApproval ? .pendingApproval : .enabled
+            },
+            reregister: registerAppServiceForRecovery,
+            probe: {
+                do {
+                    _ = try await probeAppService()
+                    return true
+                } catch RouterError.xpcError(let message) {
+                    helperLog.error("Helper readiness probe failed: \(message, privacy: .public)")
+                    return false
                 }
             }
+        )
+        switch result {
+        case .connected:
+            helperLog.notice("SMAppService XPC handshake succeeded after re-registration")
+        case .pendingApproval:
+            return
+        case .unavailable:
+            throw RouterError.helperNotAvailable
+        case .unresponsive:
+            throw RouterError.helperRecoveryFailed(String(localized: "route.helper.not_ready"))
+        }
+    }
 
+    @MainActor
+    private func registerAppServiceForRecovery() async throws {
+        try await helperManager.unregisterAppServiceForRecovery()
+        try await Task.sleep(nanoseconds: 800_000_000)
+        var result = try await installHelper(method: .smAppService)
+        if case .failed(let error) = result, shouldRetrySMAppServiceInstall(after: error) {
+            try await Task.sleep(nanoseconds: 800_000_000)
+            result = try await installHelper(method: .smAppService)
+        }
+        if case .failed(let error) = result {
             throw RouterError.helperRecoveryFailed(recoveryInstallFailureMessage(from: error))
         }
     }
 
     // MARK: - Private Helpers
 
-    /// 发送 RouteWriteRequest 并等待回复
+    /// launchd 可能一直排队，不返回 XPC 错误。回包和超时只能完成一次。
+    @MainActor
+    private func withHelperTimeout<Value>(
+        _ timeoutMessage: String,
+        send: (@escaping (Result<Value, RouterError>) -> Void) -> Void
+    ) async throws -> Value {
+        try await withCheckedThrowingContinuation { continuation in
+            let lock = NSLock()
+            var finished = false
+            let finish: (Result<Value, RouterError>) -> Void = { result in
+                lock.lock()
+                defer { lock.unlock() }
+                guard !finished else { return }
+                finished = true
+                continuation.resume(with: result)
+            }
+            let timeout = DispatchWorkItem { finish(.failure(.xpcError(timeoutMessage))) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5, execute: timeout)
+            send { result in
+                timeout.cancel()
+                finish(result)
+            }
+        }
+    }
+
+    @MainActor
+    private func resetAppServiceClient() {
+        appServiceXPCClient = XPCClient.forMachService(named: sharedConstants.appServiceMachServiceName)
+    }
+
+    @MainActor
+    private func probeAppService() async throws -> XPCClient {
+        let client = appServiceXPCClient
+        do {
+            let _: Void = try await withHelperTimeout(String(localized: "route.helper.probe_timeout")) { finish in
+                client.serverIdentity { result in
+                    switch result {
+                    case .success(let identity) where identity.effectiveUserID == 0:
+                        finish(.success(()))
+                    case .success:
+                        finish(.failure(.helperNotAvailable))
+                    case .failure(let error):
+                        finish(.failure(.xpcError(error.localizedDescription)))
+                    }
+                }
+            }
+            guard client === appServiceXPCClient else { throw RouterError.helperNotAvailable }
+            return client
+        } catch {
+            // A timeout does not cancel SecureXPC's pending reply. A late reply
+            // must neither repopulate nor invalidate a replacement connection.
+            guard client === appServiceXPCClient else { throw RouterError.helperNotAvailable }
+            resetAppServiceClient()
+            throw error
+        }
+    }
+
+    @MainActor
     private func sendCommandWithReply(_ request: RouteWriteRequest) async throws -> RouteWriteReply {
         do {
             let selectedClient: XPCClient
@@ -364,51 +542,32 @@ final class RouterService: ObservableObject {
             case .smJobBless:
                 selectedClient = jobBlessXPCClient
             case .smAppService:
-                selectedClient = appServiceXPCClient
+                // 握手超时不能把写请求留在队列里，避免服务恢复时变更路由。
+                selectedClient = try await probeAppService()
+                guard selectedClient === appServiceXPCClient, canChangeRoutes,
+                      helperManager.activeMethod == .smAppService else {
+                    throw RouterError.helperNotAvailable
+                }
             case nil:
                 throw RouterError.helperNotAvailable
             }
-
-            return try await withCheckedThrowingContinuation { continuation in
+            return try await withHelperTimeout(String(localized: "route.helper.write_timeout")) { finish in
                 selectedClient.sendMessage(request, to: SharedConstant.commandRoute) { result in
-                    switch result {
-                    case .success(let reply):
-                        continuation.resume(returning: reply)
-                    case .failure(let error):
-                        let routerError = RouterError.xpcError(error.localizedDescription)
-                        self.maybePublishSMAppServiceRecovery(for: routerError)
-                        continuation.resume(throwing: routerError)
-                    }
+                    finish(result.mapError { .xpcError($0.localizedDescription) })
                 }
             }
-        } catch let routerErr as RouterError {
-            maybePublishSMAppServiceRecovery(for: routerErr)
-            throw routerErr
         } catch {
-            let routerError = RouterError.xpcError(error.localizedDescription)
-            maybePublishSMAppServiceRecovery(for: routerError)
-            throw routerError
+            maybePublishSMAppServiceRecovery(for: error)
+            throw error
         }
     }
 
-    private func maybePublishSMAppServiceRecovery(for error: RouterError) {
-        guard case .xpcError(let message) = error else { return }
-        guard helperStatus == .installed else { return }
-        guard helperManager.activeMethod == .smAppService else { return }
-        guard !helperManager.isPendingApproval else { return }
-        guard !isAutoReinstallInProgress else { return }
-
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            guard self.helperStatus == .installed else { return }
-            guard self.helperManager.activeMethod == .smAppService else { return }
-            guard !self.helperManager.isPendingApproval else { return }
-
-            self.smAppServiceRecoveryState = SMAppServiceRecoveryState(
-                errorMessage: message,
-                canAutoReinstall: true
-            )
-        }
+    @MainActor
+    private func maybePublishSMAppServiceRecovery(for error: Error) {
+        guard let error = error as? RouterError, case .xpcError(let message) = error,
+              helperReady, helperManager.activeMethod == .smAppService,
+              !helperManager.isPendingApproval else { return }
+        smAppServiceRecoveryState = SMAppServiceRecoveryState(errorMessage: message, canAutoReinstall: true)
     }
 
     private func shouldRetrySMAppServiceInstall(after error: Error) -> Bool {
@@ -418,7 +577,7 @@ final class RouterService: ObservableObject {
 
     private func recoveryInstallFailureMessage(from error: Error) -> String {
         if shouldRetrySMAppServiceInstall(after: error) {
-            return "安装失败：\(error.localizedDescription)。请确认应用位于 /Applications 且签名可用，然后重试。"
+            return String(format: String(localized: "route.helper.install_denied"), error.localizedDescription)
         }
         return "安装失败：\(error.localizedDescription)"
     }
@@ -575,6 +734,7 @@ final class RouterService: ObservableObject {
     /// 请求视图层对 isActive 做一次全量对账（与实际路由表比对并修正）。
     @MainActor
     private func postRecalibration(reason: String) async {
+        guard !applyingMainlandRoutes else { return }
         await refreshSystemRoutes()
         NotificationCenter.default.post(name: .routeTableNeedsRecalibration, object: nil)
         AppLog.persistence.info("[RouteMonitor] 已请求 isActive 全量对账（\(reason, privacy: .public)）")
@@ -628,6 +788,12 @@ final class RouterService: ObservableObject {
     /// - 否则仅刷新 systemRoutes 快照（不触发 XPC 重新激活）
     @MainActor
     private func handleRouteEvent(destination: String, gateway: String, isAdd: Bool) {
+        // 批量分流可能瞬间产生数千个通知。结束时按完整快照统一对账。
+        guard !applyingMainlandRoutes else { return }
+        if Date() < coalesceUntil {
+            postRecalibrationDebounced(reason: "batchTail", interval: 300_000_000)
+            return
+        }
         // 先刷新快照（非阻塞，读内存）
         systemRoutes = SystemRouteReader.readRoutes()
 
@@ -668,7 +834,6 @@ final class RouterService: ObservableObject {
             }
             let saLen = Int(sa.sa_len)
             let saFamily = Int(sa.sa_family)
-            let effectiveLen = max(saLen, MemoryLayout<sockaddr>.size)
 
             switch bit {
             case 0: // RTA_DST

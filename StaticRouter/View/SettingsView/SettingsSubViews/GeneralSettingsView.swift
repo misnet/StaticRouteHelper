@@ -1,14 +1,15 @@
 //
+//  Modified by misnet for the StaticRouteHelper 2.4.1 fork.
 //  GeneralSettingsView.swift
 //
 
 import Foundation
 import SwiftUI
 import ServiceManagement
-import Sparkle
 
 struct GeneralSettingsView: View {
     @EnvironmentObject private var routerService: RouterService
+    private let manualUpdates = DistributionChannel.current == .manualGitHub
     private let updateChecker = UpdateControllerFactory.makeUpdateChecker()
     @State private var showUninstallAlert = false
     @State private var showBackgroundSwitchAlert = false
@@ -25,6 +26,7 @@ struct GeneralSettingsView: View {
                     uninstallButton
                 }
             }
+            .disabled(routerService.isAutoReinstallInProgress || routerService.applyingMainlandRoutes)
             .padding(16)
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
@@ -74,12 +76,12 @@ struct GeneralSettingsView: View {
             }
 
             HStack {
-                Text(String(localized: "settings.update.sparkle_hint"))
+                Text(manualUpdates ? String(localized: "settings.update.manual_hint") : String(localized: "settings.update.sparkle_hint"))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 Spacer()
                 if updateChecker.isSupported {
-                    Button(String(localized: "settings.update.check")) {
+                    Button(manualUpdates ? String(localized: "settings.update.releases") : String(localized: "settings.update.check")) {
                         updateChecker.checkForUpdates()
                     }
                 }

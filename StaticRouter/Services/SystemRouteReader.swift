@@ -1,4 +1,5 @@
 //
+//  Modified by misnet for the StaticRouteHelper 2.4.1 fork.
 //  SystemRouteReader.swift
 //  StaticRouteHelper
 //
@@ -9,36 +10,70 @@
 import Foundation
 import Darwin
 
-// MARK: - SystemRouteReader
+/// 完整 IPv4 路由身份由网络、前缀、网关和作用域共同决定。
+struct SystemRouteEntry: Identifiable, Sendable {
+    let id = UUID()
+    let destination: String
+    let gateway: String
+    let flags: String
+    let networkInterface: String
+    let expire: String
+    let prefixLength: Int?
+    let isScoped: Bool
+    let isStatic: Bool
+    let isGateway: Bool
+
+    var cidr: String? { prefixLength.map { "\(destination)/\($0)" } }
+
+    init(destination: String, gateway: String, flags: String, networkInterface: String,
+         expire: String, prefixLength: Int? = nil, isScoped: Bool? = nil,
+         isStatic: Bool? = nil, isGateway: Bool? = nil) {
+        self.destination = destination
+        self.gateway = gateway
+        self.flags = flags
+        self.networkInterface = networkInterface
+        self.expire = expire
+        self.prefixLength = prefixLength
+        self.isScoped = isScoped ?? flags.contains("I")
+        self.isStatic = isStatic ?? flags.contains("S")
+        self.isGateway = isGateway ?? flags.contains("G")
+    }
+}
 
 enum SystemRouteReader {
+    private enum ReadError: LocalizedError {
+        case incomplete
 
-    // MARK: - Public API
+        var errorDescription: String? {
+            String(localized: "mainland.snapshot.invalid", defaultValue: "Could not read the full IPv4 route table. Try again.")
+        }
+    }
 
-    /// 读取当前系统 IPv4 路由表快照。
-    ///
-    /// 使用 `sysctl(NET_RT_DUMP)` 获取内核路由表二进制数据，逐条解析 `rt_msghdr`
-    /// 结构体及其后跟的 `sockaddr` 序列，映射为 `SystemRouteEntry` 数组。
-    ///
-    /// - Returns: 当前路由表条目数组；若系统调用失败则返回空数组并记录日志。
+    /// 供旧界面使用。涉及增删决策的调用方必须使用 readVerifiedRoutes()。
     static func readRoutes() -> [SystemRouteEntry] {
-        // 1. 确定所需缓冲区大小
+        do {
+            return try readVerifiedRoutes()
+        } catch {
+            print("[SystemRouteReader] \(error.localizedDescription)")
+            return []
+        }
+    }
+
+    /// 路由表可能在两次 sysctl 之间增长。重试 ENOMEM，拒绝空表和截断的消息。
+    static func readVerifiedRoutes() throws -> [SystemRouteEntry] {
         var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_DUMP, 0]
-        var bufferSize = 0
-        guard sysctl(&mib, u_int(mib.count), nil, &bufferSize, nil, 0) == 0, bufferSize > 0 else {
-            print("[SystemRouteReader] sysctl 大小查询失败：\(String(cString: strerror(errno)))")
-            return []
+        for _ in 0..<3 {
+            var size = 0
+            guard sysctl(&mib, u_int(mib.count), nil, &size, nil, 0) == 0, size > 0 else {
+                throw ReadError.incomplete
+            }
+            var buffer = [UInt8](repeating: 0, count: size)
+            if sysctl(&mib, u_int(mib.count), &buffer, &size, nil, 0) == 0 {
+                return try parseRouteBuffer(buffer, size: size)
+            }
+            if errno != ENOMEM { break }
         }
-
-        // 2. 分配缓冲区并获取数据
-        var buffer = [UInt8](repeating: 0, count: bufferSize)
-        guard sysctl(&mib, u_int(mib.count), &buffer, &bufferSize, nil, 0) == 0 else {
-            print("[SystemRouteReader] sysctl 数据获取失败：\(String(cString: strerror(errno)))")
-            return []
-        }
-
-        // 3. 解析 rt_msghdr 序列
-        return parseRouteBuffer(buffer, size: bufferSize)
+        throw ReadError.incomplete
     }
 
     /// 当前拥有 IPv4 地址且已启用的接口名集合。
@@ -67,141 +102,98 @@ enum SystemRouteReader {
         return names
     }
 
-    // MARK: - Private Parsing
-
-    /// 解析 sysctl 返回的路由表缓冲区，提取所有 IPv4 条目。
-    private static func parseRouteBuffer(_ buffer: [UInt8], size: Int) -> [SystemRouteEntry] {
-        var results: [SystemRouteEntry] = []
+    /// NET_RT_DUMP 消息按 4 字节对齐，掩码可能不足一个完整的 sockaddr。
+    static func parseRouteBuffer(_ buffer: [UInt8], size: Int) throws -> [SystemRouteEntry] {
+        guard size > 0, size <= buffer.count else { throw ReadError.incomplete }
+        let headerSize = MemoryLayout<rt_msghdr>.size
+        var entries: [SystemRouteEntry] = []
+        var interfaces: [UInt32: String] = [:]
         var offset = 0
-
         while offset < size {
-            // 读取消息头
-            guard offset + MemoryLayout<rt_msghdr>.size <= size else { break }
-
-            let header: rt_msghdr = buffer.withUnsafeBytes { ptr in
-                ptr.load(fromByteOffset: offset, as: rt_msghdr.self)
-            }
-
-            let msgLen = Int(header.rtm_msglen)
-            guard msgLen > 0, offset + msgLen <= size else { break }
-
-            // 仅处理 RTM_GET（路由表 dump 条目）
-            if header.rtm_type == RTM_GET || header.rtm_type == RTM_ADD {
-                if let entry = parseEntry(buffer: buffer, offset: offset, header: header) {
-                    results.append(entry)
+            guard offset + headerSize <= size else { throw ReadError.incomplete }
+            let header = buffer.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: rt_msghdr.self) }
+            let end = offset + Int(header.rtm_msglen)
+            guard header.rtm_version == RTM_VERSION,
+                  header.rtm_type == RTM_GET || header.rtm_type == RTM_ADD,
+                  end >= offset + headerSize, end <= size else { throw ReadError.incomplete }
+            var destination: String?
+            var gateway = ""
+            var prefix: Int? = header.rtm_flags & RTF_HOST != 0 ? 32 : nil
+            var interface = interfaceName(UInt32(header.rtm_index), cache: &interfaces)
+            var cursor = offset + headerSize
+            for bit in 0..<Int(RTAX_MAX) where header.rtm_addrs & (1 << bit) != 0 {
+                guard cursor + 2 <= end else { throw ReadError.incomplete }
+                let length = Int(buffer[cursor])
+                let next = cursor + max(4, (length + 3) & ~3)
+                guard next <= end else { throw ReadError.incomplete }
+                let family = Int32(buffer[cursor + 1])
+                switch Int32(bit) {
+                case RTAX_DST:
+                    guard family == AF_INET, length >= 8 else { throw ReadError.incomplete }
+                    destination = ipv4(buffer, at: cursor + 4)
+                case RTAX_GATEWAY:
+                    if family == AF_INET {
+                        guard length >= 8 else { throw ReadError.incomplete }
+                        gateway = ipv4(buffer, at: cursor + 4)
+                    } else if family == AF_LINK {
+                        gateway = try linkName(buffer, at: cursor, length: length, cache: &interfaces)
+                    }
+                case RTAX_NETMASK:
+                    if header.rtm_flags & RTF_HOST == 0 {
+                        // Darwin 会裁掉掩码末尾的 0 字节，/0 甚至只有 4 字节填充。
+                        var mask: UInt32 = 0
+                        for index in 4..<min(max(length, 4), 8) {
+                            mask |= UInt32(buffer[cursor + index]) << ((7 - index) * 8)
+                        }
+                        let inverse = ~mask
+                        guard inverse & (inverse &+ 1) == 0 else { throw ReadError.incomplete }
+                        prefix = mask.nonzeroBitCount
+                    }
+                case RTAX_IFP:
+                    if family == AF_LINK, interface.isEmpty {
+                        interface = try linkName(buffer, at: cursor, length: length, cache: &interfaces)
+                    }
+                default:
+                    break
                 }
+                cursor = next
             }
-
-            offset += msgLen
+            guard let destination, let prefix else { throw ReadError.incomplete }
+            let flags = header.rtm_flags
+            entries.append(SystemRouteEntry(
+                destination: destination, gateway: gateway, flags: formatRtmFlags(flags),
+                networkInterface: interface, expire: "", prefixLength: prefix,
+                isScoped: flags & RTF_IFSCOPE != 0, isStatic: flags & RTF_STATIC != 0,
+                isGateway: flags & RTF_GATEWAY != 0
+            ))
+            offset = end
         }
-
-        return results
+        return entries
     }
 
-    /// 从单条 rt_msghdr 消息中提取目标地址、网关、标志和接口信息。
-    private static func parseEntry(buffer: [UInt8], offset: Int, header: rt_msghdr) -> SystemRouteEntry? {
-        // sockaddr 序列从 rt_msghdr 结束后开始
-        let addrsOffset = offset + MemoryLayout<rt_msghdr>.size
-        let addrs = Int(header.rtm_addrs)
-
-        var destination: String = ""
-        var gateway: String = ""
-        var networkInterface: String = ""
-
-        var addrOffset = addrsOffset
-
-        // 按 RTA_* 位掩码顺序遍历 sockaddr
-        // 顺序：RTA_DST(0), RTA_GATEWAY(1), RTA_NETMASK(2), RTA_GENMASK(3),
-        //       RTA_IFP(4), RTA_IFA(5), RTA_AUTHOR(6), RTA_BRD(7)
-        for bit in 0..<8 {
-            guard addrs & (1 << bit) != 0 else { continue }
-            guard addrOffset + MemoryLayout<sockaddr>.size <= offset + Int(header.rtm_msglen) else { break }
-
-            let sa: sockaddr = buffer.withUnsafeBytes { ptr in
-                ptr.load(fromByteOffset: addrOffset, as: sockaddr.self)
-            }
-
-            let saLen = Int(sa.sa_len)
-            let saFamily = Int(sa.sa_family)
-            // sa_len == 0 时跳过（某些平台会出现空 sockaddr）
-            let effectiveLen = max(saLen, MemoryLayout<sockaddr>.size)
-
-            switch bit {
-            case 0: // RTA_DST
-                if saFamily == AF_INET {
-                    destination = extractIPv4(buffer: buffer, offset: addrOffset)
-                }
-            case 1: // RTA_GATEWAY
-                if saFamily == AF_INET {
-                    gateway = extractIPv4(buffer: buffer, offset: addrOffset)
-                } else if saFamily == AF_LINK {
-                    gateway = resolveLinkName(buffer: buffer, offset: addrOffset)
-                }
-            case 4: // RTA_IFP (interface)
-                if saFamily == AF_LINK {
-                    networkInterface = resolveLinkName(buffer: buffer, offset: addrOffset)
-                }
-            default:
-                break
-            }
-
-            // sockaddr 在内核路由报文中按 4 字节对齐（ROUNDUP(4)，与 netstat 解析一致）
-            let aligned = (effectiveLen + 3) & ~3
-            addrOffset += max(aligned, 1)
-        }
-
-        // 仅返回有目标地址的 IPv4 条目
-        guard !destination.isEmpty else { return nil }
-
-        // 规范化目标地址（补齐末尾省略的 ".0"）
-        let normalizedDest = normalizeIPv4Destination(destination)
-
-        // 解析标志位为可读字符串（类似 netstat 的 Flags 列）
-        let flags = formatRtmFlags(header.rtm_flags)
-
-        return SystemRouteEntry(
-            destination: normalizedDest,
-            gateway: gateway,
-            flags: flags,
-            networkInterface: networkInterface,
-            expire: ""
-        )
+    private static func ipv4(_ buffer: [UInt8], at offset: Int) -> String {
+        "\(buffer[offset]).\(buffer[offset + 1]).\(buffer[offset + 2]).\(buffer[offset + 3])"
     }
 
-    /// 从缓冲区的 sockaddr_in 中提取 IPv4 地址字符串。
-    private static func extractIPv4(buffer: [UInt8], offset: Int) -> String {
-        guard offset + MemoryLayout<sockaddr_in>.size <= buffer.count else { return "" }
-        let sin: sockaddr_in = buffer.withUnsafeBytes { ptr in
-            ptr.load(fromByteOffset: offset, as: sockaddr_in.self)
-        }
-        var addr = sin.sin_addr
-        var result = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-        guard inet_ntop(AF_INET, &addr, &result, socklen_t(INET_ADDRSTRLEN)) != nil else { return "" }
-        return String(cString: result)
+    /// 每次快照按接口缓存，避免数千条网段重复调用 if_indextoname。
+    private static func interfaceName(_ index: UInt32, cache: inout [UInt32: String]) -> String {
+        guard index != 0 else { return "" }
+        if let name = cache[index] { return name }
+        var bytes = [CChar](repeating: 0, count: Int(IF_NAMESIZE))
+        let name = if_indextoname(index, &bytes) == nil ? "" : String(cString: bytes)
+        cache[index] = name
+        return name
     }
 
-    /// 从缓冲区的 sockaddr_dl 中解析接口名。
-    /// 内核路由报文里的 sockaddr_dl 通常只携带 sdl_index（sdl_nlen=0，无名字），
-    /// 因此优先用 if_indextoname 把索引翻译成接口名，再回退到内嵌名字。
-    private static func resolveLinkName(buffer: [UInt8], offset: Int) -> String {
-        guard offset + MemoryLayout<sockaddr_dl>.size <= buffer.count else { return "" }
-        let sdl: sockaddr_dl = buffer.withUnsafeBytes { ptr in
-            ptr.load(fromByteOffset: offset, as: sockaddr_dl.self)
-        }
-        let index = Int(sdl.sdl_index)
-        if index > 0 {
-            var nameBuf = [CChar](repeating: 0, count: Int(IF_NAMESIZE))
-            if if_indextoname(UInt32(index), &nameBuf) != nil {
-                return String(cString: nameBuf)
-            }
-        }
-        let nlen = Int(sdl.sdl_nlen)
-        guard nlen > 0 else { return "" }
-        // sockaddr_dl 固定头为 8 字节（len/family/index/type/nlen/alen/slen），sdl_data 紧随其后
-        let nameOffset = offset + 8
-        guard nameOffset + nlen <= buffer.count else { return "" }
-        let nameBytes = buffer[nameOffset..<nameOffset + nlen]
-        return String(bytes: nameBytes, encoding: .utf8) ?? ""
+    private static func linkName(_ buffer: [UInt8], at offset: Int, length: Int,
+                                 cache: inout [UInt32: String]) throws -> String {
+        guard length >= 8 else { throw ReadError.incomplete }
+        let index = buffer.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset + 2, as: UInt16.self) }
+        let name = interfaceName(UInt32(index), cache: &cache)
+        if !name.isEmpty { return name }
+        let count = Int(buffer[offset + 5])
+        guard 8 + count <= length else { throw ReadError.incomplete }
+        return String(decoding: buffer[(offset + 8)..<(offset + 8 + count)], as: UTF8.self)
     }
 
     /// 将 rtm_flags 整数转换为类似 netstat 的标志字符串（如 "UGSc"）。

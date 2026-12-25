@@ -1,4 +1,5 @@
 //
+//  Modified by misnet for the StaticRouteHelper 2.4.1 fork.
 //  main.swift
 //  RouterHelper
 //
@@ -40,6 +41,7 @@ if CommandLine.arguments.count > 1 {
 //    server.registerRoute(SharedConstant.uninstallRoute, handler: SelfUninstaller.uninstall)
     server.registerRoute(SharedConstant.uninstallRoute, handler: SelfUninstaller.uninstall)
     server.registerRoute(SharedConstant.commandRoute, handler: PFRouteWriter.write(request:))
+    server.registerRoute(SharedConstant.batchRoute, handler: PFRouteWriter.writeBatch(request:))
 
     helperLogger.info("Registered helper uninstall and command routes")
     ///

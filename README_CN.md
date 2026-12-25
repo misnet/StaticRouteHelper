@@ -1,178 +1,39 @@
-# StaticRouteHelper
+# StaticRouteHelper 2.4.1 · misnet 维护版
 
-<p align="center">
-  <img src="./StaticRouter/Assets.xcassets/AppIcon.appiconset/icon_256x256.png" width="120" alt="StaticRouteHelper 图标">
-</p>
+[English](./README.md) · 简体中文 · [版本发布](https://github.com/misnet/StaticRouteHelper/releases)
 
-<p align="center">
-  基于 SwiftUI + 特权 Helper（XPC）的 macOS 静态路由管理工具。
-</p>
+这是 misnet 基于 Derek Jing 的 [StaticRouteHelper](https://github.com/jdjingdian/StaticRouteHelper) 2.4.0 独立维护的非官方分支。原版可在 macOS 上管理 IPv4 静态路由、指定网关或网卡，并查看系统路由表。
 
-<p align="center">
-  <a href="https://github.com/jdjingdian/StaticRouteHelper/releases"><img src="https://img.shields.io/github/v/release/jdjingdian/StaticRouteHelper?display_name=tag&sort=semver" alt="Latest Release"></a>
-  <a href="https://github.com/jdjingdian/StaticRouteHelper/actions/workflows/release.yml"><img src="https://github.com/jdjingdian/StaticRouteHelper/actions/workflows/release.yml/badge.svg" alt="Release Workflow"></a>
-  <img src="https://img.shields.io/badge/macOS-12%2B-111111?logo=apple" alt="macOS 12+">
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License"></a>
-</p>
+## 2.4.1 改了什么
 
-[English](./README.md) | 简体中文
+- **整组启停**。右键单击侧栏中的自定义分组，选择「启用整组」或「禁用整组」。同一条路由属于多个分组时，状态会一起更新。
+- **中国大陆 IPv4 分流**。可指定局域网网关，也可跟随某张网卡的网关。应用前可预览新增、保留、跳过和移除的数量，执行中可停止，之后可继续同步差异。
+- **路由状态核对**。系统路由表显示 CIDR 前缀，「仅我的路由」也包含分流管理的条目。相同网络地址、不同前缀长度的规则会分别核对。
+- **Helper 连接恢复**。增加连接检测和超时提示。升级后如果后台服务无法响应，可按提示重新注册 Helper。
+- **版本与更新**。关于页面分别标注原作者和分支维护者。应用更新通过本分支的发布页手动获取，网段库可独立更新。
 
-## 目录
+## 安装与使用
 
-- [项目概览](#项目概览)
-- [功能亮点](#功能亮点)
-- [系统兼容性](#系统兼容性)
-- [下载与安装](#下载与安装)
-- [使用流程](#使用流程)
-- [使用示意图](#使用示意图)
-- [架构说明](#架构说明)
-- [源码构建](#源码构建)
-- [仓库结构](#仓库结构)
-- [安全提示与限制](#安全提示与限制)
-- [开源协议](#开源协议)
+支持 macOS 12 及以上。**分组和中国大陆分流需要 macOS 14 及以上**。本分支沿用原版的应用和 Helper 标识，两版会共用配置和后台服务，请勿并行安装。
 
-## 项目概览
+1. 退出旧版，将构建好的 `Static Router.app` 放入「应用程序」。本地构建采用临时签名，未经 Apple 公证。
+2. 打开「设置 → 通用」安装或检查 Helper。如系统要求，请在系统设置中允许后台项目。
+3. 需要分流时，打开「分组 → 中国大陆分流」，填写网关或选择「跟随网卡」，点击「预览并启用」。核对变更后点击「应用变更」，再到「系统 → 路由表」查看结果。
 
-StaticRouteHelper 用于在 macOS 上管理 IPv4 静态路由，提供桌面 UI 与受控提权能力。
+分流默认关闭，不修改默认路由或 IPv6。已有的相同网段和被手动规则覆盖的网段会跳过，更具体的路由仍优先。停用时只清理由本功能添加且仍匹配的路由，已由启用中的手动规则接管的条目会保留。更换网关前请先停用。重启 Mac 后需重新启用。
 
-- 前端应用：SwiftUI（`StaticRouter`）
-- 特权操作：Helper 守护进程（`RouteHelper`）
-- 通信方式：类型安全 XPC 消息（`RouteWriteRequest` / `RouteWriteReply`）
-- 路由写入：PF_ROUTE socket（`RTM_ADD` / `RTM_DELETE`）
+网段库来自 [APNIC 分配记录](https://ftp.apnic.net/apnic/stats/apnic/delegated-apnic-latest) 中标记为 CN 的 IPv4 数据，登记地可能与实际所在地不同。可离线使用、手动更新，或选择在应用运行期间每日检查并同步。详见 [APNIC 使用条件](https://ftp.apnic.net/apnic/stats/apnic/README.TXT)。
 
-## 功能亮点
+## 从源码构建
 
-- 静态路由新增、编辑、删除
-- 路由单条启用/停用
-- 支持两种网关模式：
-  - IPv4 网关地址
-  - 网络接口名（例如 `utun3`、`en0`）
-- 系统路由表查看：
-  - 搜索
-  - 刷新
-  - 仅显示“我的路由”过滤
-- 路由分组（macOS 14+）：
-  - 新增、重命名、排序、删除分组
-  - 单条路由可归属多个分组
-- 启动时自动校准路由激活状态（持久化状态与系统真实路由对齐）
-- SMAppService XPC 异常时提供引导与自动恢复流程
-- 中英文本地化支持
+使用 Xcode 打开 `StaticRouteHelper.xcodeproj`，选择 `Static Router` 方案。也可在仓库根目录运行以下命令。
 
-## 系统兼容性
-
-| macOS | 数据层 | 界面模式 | Helper 安装方式 |
-| --- | --- | --- | --- |
-| 12-13 | Core Data | 兼容模式导航 | SMJobBless |
-| 14+ | SwiftData（含旧数据迁移） | NavigationSplitView + 分组侧边栏 | SMAppService（推荐）或 SMJobBless |
-
-当前 Xcode 工程版本：`2.4.0`（build `75`）。
-
-## 下载与安装
-
-预编译包可在 [GitHub Releases](https://github.com/jdjingdian/StaticRouteHelper/releases) 下载。
-
-1. 下载并解压发布包。
-2. 将 `Static Router.app` 移动到你常用目录（例如 `~/Applications/`）。
-3. 在终端执行一次以下命令：
-
-```bash
-xattr -cr /path/to/Static\ Router.app
+```sh
+xcodebuild -project StaticRouteHelper.xcodeproj -scheme "Static Router" -configuration Release build
 ```
 
-4. 打开应用，在 **Settings -> General** 中安装 Helper。
+在 macOS 14 及以上运行 `scripts/test-mainland-routing.sh` 可用模拟路由表测试分流，全程无需管理员权限。
 
-为什么必须执行第 3 步：
+## 许可与署名
 
-- 项目当前使用 **Ad-hoc 签名**（未使用付费 Apple Developer 证书）。
-- 应用 **未经过 Apple 公证（Notarization）**。
-- 下载后 Gatekeeper 会添加隔离标记，`xattr -cr` 用于移除该标记。
-
-## 使用流程
-
-1. 启动应用，在 **Settings -> General** 安装 Helper。
-2. 新建路由（目标网段/前缀、网关类型、网关值）。
-3. 在路由列表中切换启用状态。
-4. 打开 **System Route Table** 校验系统实际路由。
-5. 如有需要，可通过分组组织规则（macOS 14+）。
-
-## 使用示意图
-
-### 1）路由列表：分组管理 + 单条激活开关
-
-![路由列表](./docs/images/workflow-01-route-list.png)
-
-### 2）系统路由表：搜索 + 仅我的路由过滤
-
-![系统路由表](./docs/images/workflow-02-system-route-table.png)
-
-### 3）添加路由弹窗：目标网段、路由方式、分组归属
-
-![添加路由弹窗](./docs/images/workflow-03-add-route-dialog.png)
-
-## 架构说明
-
-```mermaid
-flowchart LR
-  A["StaticRouter (SwiftUI App)"] --> B["RouterService"]
-  B --> C["PrivilegedHelperManager"]
-  C --> D["RouteHelper (XPC Server)"]
-  D --> E["PF_ROUTE Socket (Kernel Routing Table)"]
-  B --> F["SystemRouteReader"]
-  F --> E
-```
-
-## 源码构建
-
-环境要求：
-
-- macOS 12+
-- 建议 Xcode 15+
-
-Debug 构建：
-
-```bash
-xcodebuild \
-  -project StaticRouteHelper.xcodeproj \
-  -scheme "Static Router" \
-  -configuration Debug \
-  build
-```
-
-Release 打包（与 CI 方向一致）：
-
-```bash
-xcodebuild \
-  -project StaticRouteHelper.xcodeproj \
-  -scheme "Static Router" \
-  -configuration Release \
-  -derivedDataPath build/DerivedData
-
-ditto -c -k --keepParent \
-  "build/DerivedData/Build/Products/Release/Static Router.app" \
-  "StaticRouteHelper-local.zip"
-```
-
-常用脚本：
-
-- `scripts/bump-version.sh <X.Y.Z>`：更新 `project.pbxproj` 中的版本号与构建号
-- `scripts/validate-smappservice-health.sh [service_label]`：快速检查 SMAppService 的 launchd 健康状态
-
-## 仓库结构
-
-- `StaticRouter/`：macOS 客户端（SwiftUI）
-- `RouteHelper/`：特权 Helper 守护进程
-- `Shared/`：共享常量与 XPC 消息定义
-- `.github/workflows/release.yml`：构建/签名/打包/发布流水线
-- `openspec/`：规格驱动的变更历史
-
-## 安全提示与限制
-
-- 路由操作依赖 root 权限与可用的 Helper。
-- 当前路由读写能力聚焦 IPv4。
-- 错误路由规则可能影响主机网络连通性，请先小范围验证。
-- 在 macOS 14+ 使用 SMAppService 时，可能需要在系统设置中手动允许后台项目。
-
-## 开源协议
-
-StaticRouteHelper 基于 [Apache License 2.0](./LICENSE) 协议开源。  
-Copyright &copy; 2021, Derek Jing
+原项目 Copyright © 2021, Derek Jing。misnet 修改并维护本分支及本说明文档。项目沿用 [Apache License 2.0](./LICENSE)。依赖及数据来源见[第三方声明](./Resources/ThirdPartyNotices.txt)。

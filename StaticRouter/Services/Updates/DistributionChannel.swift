@@ -1,9 +1,11 @@
 //
+//  Modified by misnet for the StaticRouteHelper 2.4.1 fork.
 //  DistributionChannel.swift
 //  StaticRouteHelper
 //
 //  应用分发渠道抽象：不同渠道使用不同的更新检查框架。
 //
+//  - .manualGitHub：分支发布页，未配置独立签名源时手动下载
 //  - .sparkleGitHub：GitHub Releases 直接分发，使用 Sparkle（appcast + EdDSA 签名）
 //  - .appStore：App Store 分发，预留接入 Siren（https://github.com/ArtSabintsev/Siren）
 //
@@ -12,9 +14,17 @@
 //
 
 import Foundation
+import AppKit
+
+enum ProjectLinks {
+    static let fork = URL(string: "https://github.com/misnet/StaticRouteHelper")!
+    static let upstream = URL(string: "https://github.com/jdjingdian/StaticRouteHelper")!
+    static let releases = fork.appendingPathComponent("releases")
+}
 
 /// 应用分发渠道
 enum DistributionChannel {
+    case manualGitHub
     case sparkleGitHub
     case appStore
 
@@ -23,6 +33,9 @@ enum DistributionChannel {
         #if APPSTORE
         return .appStore
         #else
+        guard let feed = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String,
+              let key = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String,
+              !feed.isEmpty, !key.isEmpty else { return .manualGitHub }
         return .sparkleGitHub
         #endif
     }
@@ -41,11 +54,22 @@ protocol UpdateChecking: AnyObject {
     func checkForUpdatesInBackground()
 }
 
+/// This fork has no signed appcast. Only a user action opens the releases page.
+private final class ManualReleaseController: UpdateChecking {
+    static let shared = ManualReleaseController()
+    let isSupported = true
+
+    func checkForUpdates() { NSWorkspace.shared.open(ProjectLinks.releases) }
+    func checkForUpdatesInBackground() {}
+}
+
 /// 按当前分发渠道构造更新检查器（各渠道实现均为进程内单例）
 enum UpdateControllerFactory {
 
     static func makeUpdateChecker() -> UpdateChecking {
         switch DistributionChannel.current {
+        case .manualGitHub:
+            return ManualReleaseController.shared
         case .sparkleGitHub:
             return SparkleUpdateController.shared
         case .appStore:

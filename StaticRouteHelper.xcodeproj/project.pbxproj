@@ -1,4 +1,5 @@
 // !$*UTF8*$!
+// Modified by misnet for the StaticRouteHelper 2.4.1 fork.
 {
 	archiveVersion = 1;
 	classes = {
@@ -64,6 +65,7 @@
 		AA000001000000000000BB01 /* cn.magicdian.staticrouter.helper.plist in CopyFiles */ = {isa = PBXBuildFile; fileRef = 396255E5296C082900DB6000 /* cn.magicdian.staticrouter.helper.plist */; };
 		AA000004000000000000BB01 /* cn.magicdian.staticrouter.service.plist in CopyFiles */ = {isa = PBXBuildFile; fileRef = AA000004000000000000BB02 /* cn.magicdian.staticrouter.service.plist */; };
 		AA000001000000000000BB02 /* InstallMethod.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000000000000BB02 /* InstallMethod.swift */; };
+		CA000001000000000000B101 /* HelperRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000B101 /* HelperRecovery.swift */; };
 		AA000001000000000000BB03 /* PrivilegedHelperManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000000000000BB03 /* PrivilegedHelperManager.swift */; };
 		AA900001000000000000CC01 /* SettingsNavigator.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA900002000000000000CC01 /* SettingsNavigator.swift */; };
 		AAEF00000000000000000102 /* StoreLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAEF00000000000000000101 /* StoreLocation.swift */; };
@@ -82,6 +84,15 @@
 		AAEF0000000000000000C302 /* SparkleUpdateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAEF0000000000000000C202 /* SparkleUpdateController.swift */; };
 		AAEF0000000000000000C303 /* AppStoreUpdateController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAEF0000000000000000C203 /* AppStoreUpdateController.swift */; };
 		AAEF0000000000000000D003 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = AAEF0000000000000000D002 /* Sparkle */; };
+		CA000001000000000000A001 /* MainlandIPLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A001 /* MainlandIPLibrary.swift */; };
+		CA000001000000000000A002 /* MainlandGateway.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A002 /* MainlandGateway.swift */; };
+		CA000001000000000000A003 /* MainlandRouting.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A003 /* MainlandRouting.swift */; };
+		CA000001000000000000A004 /* MainlandPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A004 /* MainlandPlan.swift */; };
+		CA000001000000000000A005 /* MainlandRoutingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A005 /* MainlandRoutingView.swift */; };
+		CA000001000000000000A006 /* MainlandIPv4.txt in Resources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A006 /* MainlandIPv4.txt */; };
+		CA000001000000000000A007 /* SystemRouteReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000000000000AA21 /* SystemRouteReader.swift */; };
+		CA000001000000000000A009 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A009 /* LICENSE */; };
+		CA000001000000000000A008 /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = CA000002000000000000A008 /* ThirdPartyNotices.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXShellScriptBuildPhase section */
@@ -193,6 +204,7 @@
 		AA000002000000000000AA32 /* LegacyRouteListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyRouteListView.swift; sourceTree = "<group>"; };
 		AA000002000000000000AA33 /* StaticRouteLegacy.xcdatamodeld */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodeld; path = StaticRouteLegacy.xcdatamodeld; sourceTree = "<group>"; };
 		AA000002000000000000BB02 /* InstallMethod.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstallMethod.swift; sourceTree = "<group>"; };
+		CA000002000000000000B101 /* HelperRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelperRecovery.swift; sourceTree = "<group>"; };
 		AA000002000000000000BB03 /* PrivilegedHelperManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivilegedHelperManager.swift; sourceTree = "<group>"; };
 		AA900002000000000000CC01 /* SettingsNavigator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsNavigator.swift; sourceTree = "<group>"; };
 		AAEF00000000000000000101 /* StoreLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = StoreLocation.swift; path = StoreLocation.swift; sourceTree = "<group>"; };
@@ -210,6 +222,14 @@
 		AAEF0000000000000000C201 /* DistributionChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DistributionChannel.swift; path = DistributionChannel.swift; sourceTree = "<group>"; };
 		AAEF0000000000000000C202 /* SparkleUpdateController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SparkleUpdateController.swift; path = SparkleUpdateController.swift; sourceTree = "<group>"; };
 		AAEF0000000000000000C203 /* AppStoreUpdateController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppStoreUpdateController.swift; path = AppStoreUpdateController.swift; sourceTree = "<group>"; };
+		CA000002000000000000A001 /* MainlandIPLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainlandIPLibrary.swift; sourceTree = "<group>"; };
+		CA000002000000000000A002 /* MainlandGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainlandGateway.swift; sourceTree = "<group>"; };
+		CA000002000000000000A003 /* MainlandRouting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainlandRouting.swift; sourceTree = "<group>"; };
+		CA000002000000000000A004 /* MainlandPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainlandPlan.swift; sourceTree = "<group>"; };
+		CA000002000000000000A005 /* MainlandRoutingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainlandRoutingView.swift; sourceTree = "<group>"; };
+		CA000002000000000000A006 /* MainlandIPv4.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = MainlandIPv4.txt; sourceTree = "<group>"; };
+		CA000002000000000000A009 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
+		CA000002000000000000A008 /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ThirdPartyNotices.txt; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -262,6 +282,7 @@
 				39229F4829726DCD0013B40F /* Customized */,
 				39229F41297262290013B40F /* SettingsView */,
 				39229F3029700FFF0013B40F /* MainWindow.swift */,
+				CA000002000000000000A005 /* MainlandRoutingView.swift */,
 				AA000002000000000000AA07 /* SidebarView.swift */,
 				AA000002000000000000AA08 /* GroupSheets.swift */,
 				AA000002000000000000AA09 /* RouteListView.swift */,
@@ -341,6 +362,8 @@
 		396255F7296C120700DB6000 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				CA000002000000000000A008 /* ThirdPartyNotices.txt */,
+				CA000002000000000000A006 /* MainlandIPv4.txt */,
 				396255F8296C121600DB6000 /* Locale */,
 			);
 			path = Resources;
@@ -357,6 +380,7 @@
 		39E84C5A260B32BD00776AE7 = {
 			isa = PBXGroup;
 			children = (
+				CA000002000000000000A009 /* LICENSE */,
 				396255F7296C120700DB6000 /* Resources */,
 				396255F3296C0E7700DB6000 /* Shared */,
 				39E84C65260B32BD00776AE7 /* StaticRouter */,
@@ -403,6 +427,10 @@
 		AA000003000000000000AA01 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				CA000002000000000000A001 /* MainlandIPLibrary.swift */,
+				CA000002000000000000A002 /* MainlandGateway.swift */,
+				CA000002000000000000A003 /* MainlandRouting.swift */,
+				CA000002000000000000A004 /* MainlandPlan.swift */,
 				AA000002000000000000AA04 /* RouterService.swift */,
 				AA000002000000000000AA05 /* CoreDataMigrator.swift */,
 				AA000002000000000000AA06 /* RouteStateCalibrator.swift */,
@@ -410,6 +438,7 @@
 				AA000002000000000000AA20 /* RouteUtils.swift */,
 				AA000002000000000000AA21 /* SystemRouteReader.swift */,
 				AA000002000000000000BB02 /* InstallMethod.swift */,
+				CA000002000000000000B101 /* HelperRecovery.swift */,
 				AA000002000000000000BB03 /* PrivilegedHelperManager.swift */,
 				AA900002000000000000CC01 /* SettingsNavigator.swift */,
 				AAEF00000000000000001301 /* DiagnosticsExporter.swift */,
@@ -567,6 +596,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				39E84C6E260B32BF00776AE7 /* Preview Assets.xcassets in Resources */,
+				CA000001000000000000A009 /* LICENSE in Resources */,
+				CA000001000000000000A008 /* ThirdPartyNotices.txt in Resources */,
+				CA000001000000000000A006 /* MainlandIPv4.txt in Resources */,
 				396255FB296C124E00DB6000 /* Localizable.strings in Resources */,
 				39E84C6B260B32BF00776AE7 /* Assets.xcassets in Resources */,
 				AA000001000000000000AA33 /* StaticRouteLegacy.xcdatamodeld in Resources */,
@@ -584,6 +616,7 @@
 				396255F6296C0E8900DB6000 /* SharedConstant.swift in Sources */,
 				39625607296C442F00DB6000 /* HelperToolInfoPropertyList.swift in Sources */,
 				39625611296EB1E400DB6000 /* ProcessRunner.swift in Sources */,
+				CA000001000000000000A007 /* SystemRouteReader.swift in Sources */,
 				3962561D296EE01C00DB6000 /* PFRouteWriter.swift in Sources */,
 				396255E0296C075400DB6000 /* main.swift in Sources */,
 				39625617296EBDC900DB6000 /* CodeInfo.swift in Sources */,
@@ -601,6 +634,11 @@
 				AA000001000000000000AA01 /* RouteRule.swift in Sources */,
 				AA000001000000000000AA02 /* RouteGroup.swift in Sources */,
 				AA000001000000000000AA03 /* RouteValidator.swift in Sources */,
+				CA000001000000000000A001 /* MainlandIPLibrary.swift in Sources */,
+				CA000001000000000000A002 /* MainlandGateway.swift in Sources */,
+				CA000001000000000000A003 /* MainlandRouting.swift in Sources */,
+				CA000001000000000000A004 /* MainlandPlan.swift in Sources */,
+				CA000001000000000000A005 /* MainlandRoutingView.swift in Sources */,
 				AA000001000000000000AA04 /* RouterService.swift in Sources */,
 				AA000001000000000000AA05 /* CoreDataMigrator.swift in Sources */,
 				AA000001000000000000AA06 /* RouteStateCalibrator.swift in Sources */,
@@ -633,6 +671,7 @@
 				39625616296EBDC900DB6000 /* CodeInfo.swift in Sources */,
 				3962561B296EE01B00DB6000 /* RouterCommand.swift in Sources */,
 				AA000001000000000000BB02 /* InstallMethod.swift in Sources */,
+				CA000001000000000000B101 /* HelperRecovery.swift in Sources */,
 				AA000001000000000000BB03 /* PrivilegedHelperManager.swift in Sources */,
 				AA900001000000000000CC01 /* SettingsNavigator.swift in Sources */,
 				AAEF00000000000000000102 /* StoreLocation.swift in Sources */,
@@ -675,7 +714,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 75;
+				CURRENT_PROJECT_VERSION = 97;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -706,7 +745,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 75;
+				CURRENT_PROJECT_VERSION = 97;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -868,9 +907,9 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				CURRENT_PROJECT_VERSION = 75;
+				CURRENT_PROJECT_VERSION = 97;
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
-				MARKETING_VERSION = 2.4.0;
+				MARKETING_VERSION = 2.4.1;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.magicdian.staticrouter;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = ROUTER;
@@ -898,9 +937,9 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				CURRENT_PROJECT_VERSION = 75;
+				CURRENT_PROJECT_VERSION = 97;
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
-				MARKETING_VERSION = 2.4.0;
+				MARKETING_VERSION = 2.4.1;
 				PRODUCT_BUNDLE_IDENTIFIER = cn.magicdian.staticrouter;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = ROUTER;

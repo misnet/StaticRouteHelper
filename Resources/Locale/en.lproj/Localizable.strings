@@ -1,4 +1,5 @@
-/* 
+/*
+  Modified by misnet for the StaticRouteHelper 2.4.1 fork.
   Localizable.strings
   StaticRouteHelper (en)
 
@@ -40,8 +41,20 @@
 "route.list.alert.delete.message" = "This action cannot be undone.";
 "route.list.alert.delete.confirm" = "Delete";
 "route.list.alert.activation_error.title" = "Activation Failed";
+"route.alert.update_failed.title" = "Route Update Failed";
+"route.alert.helper_unavailable" = "The helper is unavailable. Check its status in Settings.";
+"route.alert.write_failed" = "Route operation failed: %@";
+"route.alert.xpc_error" = "XPC communication error: %@";
+"route.alert.state_mismatch" = "The system route does not match the requested state. Check the gateway or network interface.";
 "route.list.alert.activation_error.confirm" = "OK";
 "route.list.alert.activation_error.unknown" = "Unknown error";
+"route.helper.busy" = "A route or Helper operation is in progress. Please wait.";
+"route.helper.reconnecting" = "Reconnecting to the Helper…";
+"route.helper.retry" = "Retry Registration";
+"route.helper.not_ready" = "The Helper is still not responding. Check that Static Router is in Applications and allowed to run in the background. Retry registration after macOS finishes updating the background item.";
+"route.helper.install_denied" = "Check that the app is in Applications and its signature is valid. %@";
+"route.helper.probe_timeout" = "The registered helper did not respond within 5 seconds. Re-register the helper and try again.";
+"route.helper.write_timeout" = "The helper did not reply in time. Check the route table before trying again.";
 "route.list.recovery.alert.title" = "Helper Communication Error";
 "route.list.recovery.alert.message" = "SMAppService XPC communication failed. Auto-reinstalling the helper is recommended to recover.";
 "route.list.recovery.alert.cancel" = "Cancel";
@@ -53,8 +66,11 @@
 "sidebar.section.groups" = "Groups";
 "sidebar.section.system" = "System";
 "sidebar.system.route_table" = "Route Table";
+"sidebar.group.context.activate" = "Active";
+"sidebar.group.context.deactivate" = "Deactive";
 "sidebar.group.context.rename" = "Rename";
 "sidebar.group.context.delete" = "Delete";
+"sidebar.group.alert.update_failed" = "“%@” — %lld failed\n%@ — %@";
 "sidebar.group.alert.delete.title" = "Delete group \"%@\"?";
 "sidebar.group.alert.delete.message" = "Routes in the group will not be deleted, only disassociated.";
 "sidebar.group.alert.delete.confirm" = "Delete";
@@ -166,11 +182,16 @@
 "settings.tab.about" = "About";
 
 /* ── About ── */
-"about.app.subtitle" = "Help you manage macOS network routes.";
-"about.version" = "Version: %@";
-"about.license" = "StaticRouteHelper is licensed under the Apache License 2.0.";
-"about.copyright" = "Copyright © 2021, Derek Jing";
-"about.homepage.button" = "Project Home Page";
+"about.app.subtitle" = "Unofficial fork maintained by misnet";
+"about.version" = "Version %@ (Build %@)";
+"about.license" = "Licensed under the Apache License 2.0";
+"about.copyright" = "Original work · Copyright © 2021, Derek Jing";
+"about.upstream" = "Original project";
+"about.changes" = "Group controls and mainland China IPv4 routing";
+"about.notices" = "License and third-party notices";
+"about.third_party" = "Third-party notices";
+"about.notices.unavailable" = "This file could not be opened.";
+"about.homepage.button" = "Fork on GitHub";
 
 /* ── Persistence ── */
 "persistence.alert.save_failed.title" = "Save Failed";
@@ -180,9 +201,64 @@
 /* ── Software Update ── */
 "settings.update.section" = "Software Update & Diagnostics";
 "settings.update.current" = "Current:";
+"settings.update.manual_hint" = "Download app updates from the misnet fork on GitHub.";
+"settings.update.releases" = "View Releases";
 "settings.update.check" = "Check for Updates";
 
 /* ── Diagnostics ── */
 "diagnostics.export.menu" = "Export Diagnostics Log…";
 "diagnostics.export.hint" = "Collect app/helper logs, route table snapshot and rules for issue reports.";
 "settings.update.sparkle_hint" = "The app checks GitHub Releases automatically and prompts to install updates.";
+
+// Mainland IPv4 routing
+"mainland.title" = "Mainland China";
+"mainland.summary" = "Send mainland IPv4 traffic through a local gateway. Other destinations keep their current routes.";
+"mainland.managed" = "%lld managed";
+"mainland.off" = "Off";
+"mainland.gateway" = "IPv4 gateway";
+"mainland.manual" = "Enter address";
+"mainland.automatic" = "Follow interface";
+"mainland.interface" = "Interface";
+"mainland.choose" = "Choose an interface";
+"mainland.disconnected" = "Unavailable";
+"mainland.follow" = "While the app is running, routes follow changes to this interface’s gateway. No other interface is selected automatically.";
+"mainland.locked" = "Turn off routing before changing the gateway.";
+"mainland.downloading" = "Updating from APNIC…";
+"mainland.stop" = "Stop";
+"mainland.disable" = "Turn Off";
+"mainland.sync" = "Review Sync…";
+"mainland.preview" = "Review and Enable…";
+"mainland.incomplete" = "Some routes may be missing. Review a sync to resume, or turn off to remove the remaining routes.";
+"mainland.segments" = "%lld IPv4 ranges";
+"mainland.update" = "Update Now";
+"mainland.daily" = "Check daily while the app runs and sync enabled routes";
+"mainland.source" = "Based on APNIC’s CN allocations. Registration may differ from the actual location. IPv6 is unaffected.";
+"mainland.library" = "Offline range list";
+"mainland.review" = "Review mainland IPv4 routes";
+"mainland.add" = "Add";
+"mainland.keep" = "Keep";
+"mainland.skip" = "Skip";
+"mainland.remove" = "Remove";
+"mainland.cleanup" = "Only routes added by this feature that still match the recorded gateway will be removed.";
+"mainland.priority" = "Skips existing matching prefixes, ranges covered by your rules and the gateway’s range. More specific routes retain priority. The default route stays unchanged.";
+"mainland.apply" = "Apply";
+"mainland.library.invalid" = "The IP data is incomplete, invalid, or contains reserved addresses.";
+"mainland.library.outdated" = "The download is older than the current list. The current list was kept.";
+"mainland.library.fetch_failed" = "Could not download IP data from APNIC. Try again later.";
+"mainland.snapshot.invalid" = "Could not read the full IPv4 route table. Try again.";
+"mainland.gateway.invalid" = "Enter a valid IPv4 gateway address.";
+"mainland.gateway.offlink" = "Use a gateway on a connected subnet. Local, network and broadcast addresses are excluded.";
+"mainland.gateway.ambiguous" = "More than one interface reaches this gateway. The outbound interface is ambiguous.";
+"mainland.gateway.unavailable" = "The selected interface has no available IPv4 gateway.";
+"mainland.helper.upgrade" = "The running Helper does not support batch routes. Reinstall the Helper in Settings and try again.";
+"mainland.error.storage" = "Could not verify the record of managed routes. Check file permissions and try again.";
+"mainland.error.reply" = "The Helper returned an unexpected reply. Review the route table before retrying.";
+"mainland.error.unavailable" = "No valid IPv4 list is available. Update the list and try again.";
+"mainland.error.changed" = "The gateway or route plan changed. Review the changes again.";
+"mainland.updated" = "The local list is up to date.";
+"mainland.needs_sync" = "The list has changed. Review a sync to apply the differences.";
+"mainland.stopped" = "Stopped. %lld routes remain under management.";
+"mainland.partial" = "%lld changes failed verification. %lld routes remain under management. First issue — %@";
+"mainland.done" = "Done. %lld routes managed, %lld skipped.";
+"mainland.shared" = "Leave with active manual rules";
+"mainland.reappeared" = "%lld removed routes reappeared in the system table. They are no longer managed by this feature.";

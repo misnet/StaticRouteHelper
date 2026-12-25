@@ -1,4 +1,5 @@
 //
+//  Modified by misnet for the StaticRouteHelper 2.4.1 fork.
 //  RouteListView.swift
 //  StaticRouteHelper
 //
@@ -12,6 +13,7 @@ import SwiftData
 struct RouteListView: View {
     /// nil = All Routes mode; non-nil = filtered by group
     let group: RouteGroup?
+    @Binding var routeError: String?
 
     @EnvironmentObject private var routerService: RouterService
     @Environment(\.modelContext) private var modelContext
@@ -24,8 +26,6 @@ struct RouteListView: View {
     @State private var routeToEdit: RouteRule? = nil
     @State private var routeToDelete: RouteRule? = nil
     @State private var routeToAssignGroups: RouteRule? = nil
-    @State private var activationError: RouterError? = nil
-    @State private var showActivationError = false
 
     // MARK: - Computed
 
@@ -108,33 +108,6 @@ struct RouteListView: View {
                 Text(String(localized: "route.list.alert.delete.message"))
             }
         }
-        .alert(
-            String(localized: "route.list.alert.activation_error.title"),
-            isPresented: $showActivationError
-        ) {
-            Button(String(localized: "route.list.alert.activation_error.confirm"), role: .cancel) {}
-        } message: {
-            Text(activationError?.localizedDescription ?? String(localized: "route.list.alert.activation_error.unknown"))
-        }
-        .alert(
-            String(localized: "route.list.recovery.alert.title"),
-            isPresented: Binding(
-                get: { routerService.smAppServiceRecoveryState != nil },
-                set: { if !$0 { routerService.clearSMAppServiceRecoveryState() } }
-            )
-        ) {
-            if routerService.smAppServiceRecoveryState?.canAutoReinstall == true {
-                Button(String(localized: "route.list.recovery.alert.auto_reinstall")) {
-                    performAutoReinstall()
-                }
-            }
-            Button(String(localized: "route.list.recovery.alert.cancel"), role: .cancel) {
-                routerService.clearSMAppServiceRecoveryState()
-            }
-        } message: {
-            let fallback = String(localized: "route.list.recovery.alert.message")
-            Text(routerService.smAppServiceRecoveryState?.errorMessage ?? fallback)
-        }
     }
 
     // MARK: - Empty State
@@ -183,13 +156,20 @@ struct RouteListView: View {
                 }
             }
             TableColumn(String(localized: "route.list.column.active")) { rule in
-                RouteToggle(rule: rule, routerService: routerService) { error in
-                    if routerService.smAppServiceRecoveryState == nil {
-                        activationError = error
-                        showActivationError = true
+                Toggle("", isOn: Binding(
+                    get: { rule.isActive },
+                    set: { active in
+                        Task {
+                            let failures = await routerService.setActive(active, for: [rule])
+                            if routerService.smAppServiceRecoveryState == nil, let failure = failures.first {
+                                routeError = failure.error.localizedDescription
+                            }
+                        }
                     }
-                }
-                .disabled(routerService.helperStatus != .installed || routerService.isAutoReinstallInProgress)
+                ))
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .disabled(!routerService.canChangeRoutes || routerService.updatingRouteIDs.contains(rule.id))
             }
             .width(60)
             TableColumn(String(localized: "route.list.column.actions")) { rule in
@@ -224,19 +204,24 @@ struct RouteListView: View {
                     .buttonStyle(RouteActionIconButtonStyle(tint: RouterTheme.danger))
                     .help(String(localized: "route.list.action.delete.tooltip"))
                 }
+                .disabled(routerService.updatingRouteIDs.contains(rule.id))
             }
             .width(128)
         }
         .contextMenu(forSelectionType: UUID.self) { selectedIDs in
             if let id = selectedIDs.first, let rule = routes.first(where: { $0.id == id }) {
-                Button(String(localized: "route.list.context.edit")) { routeToEdit = rule }
-                Button(String(localized: "route.list.context.assign_groups")) { routeToAssignGroups = rule }
-                Button(String(localized: "route.list.context.delete"), role: .destructive) { routeToDelete = rule }
+                Group {
+                    Button(String(localized: "route.list.context.edit")) { routeToEdit = rule }
+                    Button(String(localized: "route.list.context.assign_groups")) { routeToAssignGroups = rule }
+                    Button(String(localized: "route.list.context.delete"), role: .destructive) { routeToDelete = rule }
+                }
+                .disabled(routerService.updatingRouteIDs.contains(id))
                 Divider()
                 Button(String(localized: "route.list.context.copy")) { copyRouteInfo(rule) }
             }
         } primaryAction: { selectedIDs in
-            if let id = selectedIDs.first, let rule = routes.first(where: { $0.id == id }) {
+            if let id = selectedIDs.first, !routerService.updatingRouteIDs.contains(id),
+               let rule = routes.first(where: { $0.id == id }) {
                 routeToEdit = rule
             }
         }
@@ -263,22 +248,6 @@ struct RouteListView: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(info, forType: .string)
     }
-
-    private func performAutoReinstall() {
-        Task {
-            do {
-                try await routerService.autoReinstallSMAppServiceHelper()
-                routerService.clearSMAppServiceRecoveryState()
-            } catch let error as RouterError {
-                activationError = error
-                showActivationError = true
-            } catch {
-                let failurePrefix = String(localized: "route.list.recovery.alert.failure")
-                activationError = .helperRecoveryFailed("\(failurePrefix) \(error.localizedDescription)")
-                showActivationError = true
-            }
-        }
-    }
 }
 
 @available(macOS 14, *)
@@ -297,51 +266,5 @@ private struct RouteActionIconButtonStyle: ButtonStyle {
                     .stroke(tint.opacity(0.26), lineWidth: 0.6)
             )
             .animation(.easeInOut(duration: 0.16), value: configuration.isPressed)
-    }
-}
-
-// MARK: - RouteToggle
-
-/// A toggle that activates/deactivates a route, with error rollback support.
-@available(macOS 14, *)
-struct RouteToggle: View {
-    let rule: RouteRule
-    let routerService: RouterService
-    let onError: (RouterError) -> Void
-
-    @State private var isLoading = false
-
-    var body: some View {
-        Toggle("", isOn: Binding(
-            get: { rule.isActive },
-            set: { newValue in
-                Task { await toggle(to: newValue) }
-            }
-        ))
-        .toggleStyle(.switch)
-        .labelsHidden()
-        .disabled(isLoading)
-    }
-
-    @MainActor
-    private func toggle(to active: Bool) async {
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            if active {
-                try await routerService.activateRoute(rule)
-                rule.isActive = true
-            } else {
-                try await routerService.deactivateRoute(rule)
-                rule.isActive = false
-            }
-        } catch let error as RouterError {
-            // 失败后立即以真实路由表校准开关显示（如接口拔线后激活会失败）
-            routerService.reconcileActiveState(for: rule)
-            onError(error)
-        } catch {
-            routerService.reconcileActiveState(for: rule)
-            onError(.xpcError(error.localizedDescription))
-        }
     }
 }
